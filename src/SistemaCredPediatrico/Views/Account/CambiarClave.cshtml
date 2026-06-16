@@ -1,0 +1,148 @@
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Cambiar contraseña";
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-5">
+        <div class="card card-outline card-primary">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-key mr-2"></i> Cambiar contraseña</h3>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">
+                    Por seguridad enviamos un código de 6 dígitos a su correo registrado. Válido 15 minutos.
+                </p>
+
+                <div id="alertBox" class="alert d-none" role="alert"></div>
+
+                <div class="form-group">
+                    <button type="button" id="btnEnviarCodigo" class="btn btn-outline-primary btn-sm btn-block">
+                        <i class="fas fa-envelope mr-1"></i> Enviar código a mi correo
+                    </button>
+                </div>
+
+                <hr />
+
+                <form id="formCambiar" autocomplete="off">
+                    <div class="form-group">
+                        <label for="codigo">Código de verificación</label>
+                        <input type="text" id="codigo" class="form-control" maxlength="6" placeholder="000000" inputmode="numeric" />
+                    </div>
+                    <div class="form-group">
+                        <label for="nueva">Nueva contraseña</label>
+                        <input type="password" id="nueva" class="form-control" minlength="10" autocomplete="new-password" />
+                        <small class="text-muted">Mínimo 10 caracteres, mayúsculas, minúsculas, número y símbolo.</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="confirmar">Confirmar contraseña</label>
+                        <input type="password" id="confirmar" class="form-control" autocomplete="new-password" />
+                    </div>
+                    <button type="submit" id="btnGuardar" class="btn btn-primary btn-block" disabled>
+                        <i class="fas fa-save mr-1"></i> Actualizar contraseña
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    var btnEnviar = document.getElementById('btnEnviarCodigo');
+    var btnGuardar = document.getElementById('btnGuardar');
+    var alertBox = document.getElementById('alertBox');
+    var codigoEnviado = false;
+
+    function showAlert(msg, ok) {
+        alertBox.textContent = msg;
+        alertBox.className = 'alert alert-' + (ok ? 'success' : 'danger');
+        alertBox.classList.remove('d-none');
+    }
+
+    function parseResponse(r) {
+        return r.text().then(function (text) {
+            var body = {};
+            if (text) {
+                try { body = JSON.parse(text); }
+                catch {
+                    throw new Error(text.length > 200 ? ('Respuesta inválida del servidor (' + r.status + ')') : text);
+                }
+            }
+            return { ok: r.ok, status: r.status, body: body };
+        });
+    }
+
+    btnEnviar.addEventListener('click', function () {
+        btnEnviar.disabled = true;
+        btnEnviar.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Enviando…';
+        fetch('/api/cuenta/solicitar-codigo', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { Accept: 'application/json' }
+        })
+            .then(parseResponse)
+            .then(function (res) {
+                if (res.ok) {
+                    codigoEnviado = true;
+                    btnGuardar.disabled = false;
+                    var msg = res.body.mensaje || 'Código enviado.';
+                    if (res.body.codigoDesarrollo) {
+                        document.getElementById('codigo').value = res.body.codigoDesarrollo;
+                    }
+                    showAlert(msg, true);
+                } else if (res.status === 401) {
+                    showAlert('Sesión expirada. Vuelva a iniciar sesión.', false);
+                } else {
+                    showAlert(res.body.error || res.body.ayuda || 'Error al enviar código.', false);
+                }
+            })
+            .catch(function (err) {
+                showAlert(err.message || 'Error de conexión.', false);
+            })
+            .finally(function () {
+                btnEnviar.disabled = false;
+                btnEnviar.innerHTML = '<i class="fas fa-envelope mr-1"></i> Reenviar código';
+            });
+    });
+
+    document.getElementById('formCambiar').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!codigoEnviado) {
+            showAlert('Primero solicite el código por correo.', false);
+            return;
+        }
+        btnGuardar.disabled = true;
+        fetch('/api/cuenta/cambiar-clave', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+                codigo: document.getElementById('codigo').value.trim(),
+                nuevaClave: document.getElementById('nueva').value,
+                confirmarClave: document.getElementById('confirmar').value
+            })
+        })
+            .then(parseResponse)
+            .then(function (res) {
+                if (res.ok) {
+                    var msg = res.body.mensaje || 'Contraseña actualizada correctamente.';
+                    btnGuardar.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Redirigiendo…';
+                    window.location.href = '/Home/Index?exito=' + encodeURIComponent(msg);
+                } else if (res.status === 401) {
+                    showAlert('Sesión expirada. Vuelva a iniciar sesión.', false);
+                    btnGuardar.disabled = false;
+                } else {
+                    showAlert(res.body.error || 'No se pudo cambiar la contraseña.', false);
+                    btnGuardar.disabled = false;
+                }
+            })
+            .catch(function (err) {
+                showAlert(err.message || 'Error de conexión.', false);
+                btnGuardar.disabled = false;
+            });
+    });
+})();
+</script>
+}

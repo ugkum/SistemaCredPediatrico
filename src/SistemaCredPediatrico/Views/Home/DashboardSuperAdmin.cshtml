@@ -1,0 +1,59 @@
+@model SistemaCredPediatrico.Models.ViewModels.DashboardSuperAdminViewModel
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Panel UGKUM INNOVA";
+    ViewData["Subtitle"] = "Consolidado UGKUM INNOVA";
+}
+
+<div class="c-stats">
+    <div class="c-stat"><div class="c-stat-icon blue"><i class="fas fa-network-wired"></i></div><div><span class="c-stat-val">@Model.TotalRedes</span><span class="c-stat-lbl">Redes</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon blue"><i class="fas fa-hospital"></i></div><div><span class="c-stat-val">@Model.TotalMicroredes</span><span class="c-stat-lbl">Microredes</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon green"><i class="fas fa-clinic-medical"></i></div><div><span class="c-stat-val">@Model.TotalIpress</span><span class="c-stat-lbl">IPRESS</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon green"><i class="fas fa-baby"></i></div><div><span class="c-stat-val">@Model.TotalPacientes</span><span class="c-stat-lbl">Pacientes</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon blue"><i class="fas fa-clipboard-check"></i></div><div><span class="c-stat-val">@Model.TotalControlesEsteMes</span><span class="c-stat-lbl">Ctrl./mes</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon blue"><i class="fas fa-users-cog"></i></div><div><span class="c-stat-val">@Model.TotalUsuarios</span><span class="c-stat-lbl">Usuarios</span></div></div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Por red</h3></div>
+            <div class="card-body p-0 c-table-wrap" style="max-height:18rem">
+                <table class="table table-sm table-striped table-hover mb-0">
+                    <thead><tr><th>Red</th><th>Región</th><th class="text-center">Pac.</th><th class="text-center">Ctrl.</th><th class="text-center">Anemia</th><th class="text-center">Venc.</th></tr></thead>
+                    <tbody>
+                    @foreach (var r in Model.EstadisticasPorRed.OrderByDescending(x => x.TotalPacientes))
+                    {
+                        <tr>
+                            <td><strong>@r.NombreRed</strong></td><td class="text-muted">@r.Region</td>
+                            <td class="text-center">@r.TotalPacientes</td><td class="text-center">@r.ControlesEsteMes</td>
+                            <td class="text-center">@if (r.PacientesConAnemia > 0) { <span class="badge badge-warning">@r.PacientesConAnemia</span> } else { <span class="text-muted">—</span> }</td>
+                            <td class="text-center">@if (r.ControlesVencidos > 0) { <span class="badge badge-danger">@r.ControlesVencidos</span> } else { <i class="fas fa-check text-muted"></i> }</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card"><div class="card-header"><h3 class="card-title">Tendencia 6 meses</h3></div><div class="card-body c-chart"><canvas id="graficaTendencia"></canvas></div></div>
+        <div class="card"><div class="card-header"><h3 class="card-title">Top 5 redes</h3></div><div class="card-body c-chart" style="height:8rem"><canvas id="graficaRedes"></canvas></div></div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/AdminLTE/plugins/chart.js/Chart.min.js"></script>
+    <script>
+        const tendL = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TendenciaMensual.Select(t => t.Mes).ToList()));
+        const tendC = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TendenciaMensual.Select(t => t.Controles).ToList()));
+        const tendP = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TendenciaMensual.Select(t => t.PacientesNuevos).ToList()));
+        new Chart(document.getElementById('graficaTendencia'), { type: 'line', data: { labels: tendL, datasets: [
+            { label: 'Ctrl.', data: tendC, borderColor: '#3d7a6a', tension: .3, pointRadius: 2 },
+            { label: 'Nuevos', data: tendP, borderColor: '#1a5f8a', tension: .3, pointRadius: 2 }
+        ]}, options: { responsive: true, maintainAspectRatio: false, legend: { labels: { font: { size: 9 }, boxWidth: 8 } }, scales: { yAxes: [{ ticks: { beginAtZero: true, fontSize: 9 } }] } } });
+        const redesL = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.EstadisticasPorRed.OrderByDescending(r => r.TotalPacientes).Take(5).Select(r => r.NombreRed).ToList()));
+        const redesV = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.EstadisticasPorRed.OrderByDescending(r => r.TotalPacientes).Take(5).Select(r => r.TotalPacientes).ToList()));
+        new Chart(document.getElementById('graficaRedes'), { type: 'bar', data: { labels: redesL, datasets: [{ label: 'Pacientes', data: redesV, backgroundColor: '#1a5f8a' }] }, options: { responsive: true, maintainAspectRatio: false, legend: { display: false }, scales: { yAxes: [{ ticks: { beginAtZero: true, fontSize: 9 } }] } } });
+    </script>
+}

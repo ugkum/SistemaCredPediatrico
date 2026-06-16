@@ -1,0 +1,283 @@
+@model List<SistemaCredPediatrico.Models.ViewModels.HisMapeoItemViewModel>
+
+@using SistemaCredPediatrico.Models.Domain
+@using SistemaCredPediatrico.Helpers
+
+@{
+
+    Layout = "_Layout";
+
+    ViewData["Title"] = "Mapeo IPRESS ↔ HIS";
+
+    var ipressList = ViewBag.IpressAlcance as List<Ipress> ?? new List<Ipress>();
+
+    var puedeMaestros = ViewBag.PuedeCargarMaestros as bool? ?? false;
+
+}
+
+
+
+<div class="container-fluid">
+
+    @if (TempData["Exito"] != null)
+
+    {
+
+        <div class="alert alert-success alert-dismissible fade show">
+
+            <i class="fas fa-check-circle"></i> @TempData["Exito"]
+
+            <button type="button" class="close" data-dismiss="alert">&times;</button>
+
+        </div>
+
+    }
+
+    @if (TempData["Error"] != null)
+
+    {
+
+        <div class="alert alert-danger alert-dismissible fade show">
+
+            <i class="fas fa-exclamation-triangle"></i> @TempData["Error"]
+
+            <button type="button" class="close" data-dismiss="alert">&times;</button>
+
+        </div>
+
+    }
+
+
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">
+
+        <div>
+
+            <h4 class="mb-0"><i class="fas fa-link text-primary"></i> Mapeo IPRESS ↔ Establecimiento HIS</h4>
+
+            <small class="text-muted">
+
+                Solo establecimientos de su trama nominal
+
+                @if (ViewBag.RedNombre != null)
+
+                {
+
+                    <span>· Red: <strong>@ViewBag.RedNombre</strong></span>
+
+                }
+
+                @if (ViewBag.DiresaNombre != null)
+
+                {
+
+                    <span>· @AppBranding.ZonaLabel: @ViewBag.DiresaNombre</span>
+
+                }
+
+            </small>
+
+        </div>
+
+        <div class="mt-2">
+
+            <form asp-action="Sincronizar" method="post" class="d-inline">@Html.AntiForgeryToken()
+
+                <button class="btn btn-outline-info btn-sm"><i class="fas fa-sync"></i> Sincronizar nominal</button></form>
+
+            <form asp-action="AutoMapear" method="post" class="d-inline">@Html.AntiForgeryToken()
+
+                <button class="btn btn-outline-success btn-sm"><i class="fas fa-magic"></i> Auto RENIPRESS (su Red)</button></form>
+
+            @if (puedeMaestros)
+
+            {
+
+                <form asp-action="CargarCatalogos" method="post" class="d-inline"
+
+                      onsubmit="return confirm('Carga maestros NACIONALES (UPS, CPMS, ~12k IPRESS). Solo SuperAdmin.')">
+
+                    @Html.AntiForgeryToken()
+
+                    <button class="btn btn-outline-secondary btn-sm"><i class="fas fa-database"></i> Cargar maestros UGKUM INNOVA</button>
+
+                </form>
+
+            }
+
+        </div>
+
+    </div>
+
+
+
+    @if (!(ViewBag.MaestrosCargados as bool? ?? false))
+
+    {
+
+        <div class="alert alert-warning">
+
+            <i class="fas fa-database"></i> Los maestros HIS no están cargados. El <strong>SuperAdmin</strong> debe cargar
+
+            <code>MAESTRO_HIS_ESTABLECIMIENTO.csv</code> y catálogos una sola vez para todo el sistema.
+
+        </div>
+
+    }
+
+
+
+    <div class="row mb-3">
+
+        <div class="col-md-3"><div class="small-box bg-info"><div class="inner"><h3>@ViewBag.TotalNominal</h3><p>En su nominal</p></div></div></div>
+
+        <div class="col-md-3"><div class="small-box bg-success"><div class="inner"><h3>@ViewBag.Mapeados</h3><p>Mapeados</p></div></div></div>
+
+        <div class="col-md-3"><div class="small-box bg-warning"><div class="inner"><h3>@ViewBag.Pendientes</h3><p>Pendientes</p></div></div></div>
+
+        <div class="col-md-3"><div class="small-box bg-secondary"><div class="inner"><h3>@ViewBag.CatalogoUps / @ViewBag.CatalogoCpms</h3><p>UPS / CPMS</p></div></div></div>
+
+    </div>
+
+
+
+    <div class="alert alert-info small py-2">
+
+        <i class="fas fa-info-circle"></i> Los datos HIS (nombre, RENIPRESS, red, microred) vienen del maestro HIS — <strong>no los edite</strong>.
+
+        Solo seleccione la <strong>IPRESS de su Red</strong> en el combo.
+
+    </div>
+
+
+
+    <div class="card">
+
+        <div class="card-body table-responsive p-0">
+
+            <table class="table table-sm table-hover mb-0">
+
+                <thead class="thead-light">
+
+                    <tr>
+
+                        <th>ID HIS</th>
+
+                        <th>RENIPRESS</th>
+
+                        <th>Establecimiento HIS</th>
+
+                        <th>Red / Microred HIS</th>
+
+                        <th>Atenc.</th>
+
+                        <th>IPRESS del sistema</th>
+
+                        <th></th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                @if (!Model.Any())
+
+                {
+
+                    <tr><td colspan="7" class="text-center py-4 text-muted">
+
+                        Sin establecimientos en nominal para su alcance. Importe la trama nominal primero.
+
+                    </td></tr>
+
+                }
+
+                @foreach (var item in Model)
+
+                {
+
+                    var formId = $"frm-{item.IdEstablecimientoHis}";
+
+                    <tr class="@(item.IdIpress.HasValue ? (item.IpressEnAlcance ? "" : "table-danger") : "table-warning")">
+
+                        <td><code>@item.IdEstablecimientoHis</code>
+
+                            <input type="hidden" form="@formId" name="idEstablecimientoHis" value="@item.IdEstablecimientoHis" /></td>
+
+                        <td><span class="badge badge-secondary">@(item.CodigoRenipress ?? "—")</span></td>
+
+                        <td>
+
+                            <strong>@item.Nombre</strong>
+
+                            @if (!string.IsNullOrEmpty(item.Departamento))
+
+                            {
+
+                                <br><small class="text-muted">@item.Departamento / @item.Provincia</small>
+
+                            }
+
+                        </td>
+
+                        <td><small>@item.Red<br>@item.MicroRed</small></td>
+
+                        <td><span class="badge badge-info">@item.AtencionesNominal</span></td>
+
+                        <td>
+
+                            <select form="@formId" name="idIpress" class="form-control form-control-sm">
+
+                                <option value="">— Seleccione IPRESS —</option>
+
+                                @foreach (var ip in ipressList)
+
+                                {
+
+                                    <option value="@ip.IdIpress" selected="@(item.IdIpress == ip.IdIpress)">
+
+                                        @ip.Nombre — @(ip.Microred?.Nombre ?? "Microred") (@(ip.CodigoRenipress ?? "sin RENIPRESS"))
+
+                                    </option>
+
+                                }
+
+                            </select>
+
+                            @if (item.IdIpress.HasValue && !item.IpressEnAlcance)
+
+                            {
+
+                                <small class="text-danger">Mapeado fuera de su alcance</small>
+
+                            }
+
+                        </td>
+
+                        <td>
+
+                            <form id="@formId" asp-action="GuardarMapeo" method="post">
+
+                                @Html.AntiForgeryToken()
+
+                                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save"></i></button>
+
+                            </form>
+
+                        </td>
+
+                    </tr>
+
+                }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>
+

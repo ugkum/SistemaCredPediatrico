@@ -1,0 +1,35 @@
+# Visual Studio / IDE
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Build
+**/bin/
+**/obj/
+**/out/
+publish/
+_build_verify/
+_build_verify2/
+_build_verify3/
+_build_verify4/
+
+# Secretos locales (no subir al repositorio)
+**/appsettings.Development.local.json
+**/appsettings.*.local.json
+
+# Node
+**/node_modules/
+**/dist/
+
+# Logs / temp
+*.log
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+
+# User secrets
+**/secrets.json

@@ -1,0 +1,99 @@
+@model SistemaCredPediatrico.Models.ViewModels.DashboardEnfermeroViewModel
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Panel de trabajo";
+    ViewData["Subtitle"] = Model.NombreIpress;
+}
+
+<div class="c-toolbar">
+    <a asp-controller="Paciente" asp-action="Index" class="btn btn-primary btn-sm"><i class="fas fa-clipboard-list mr-1"></i> Registro CRED</a>
+    <a asp-controller="Paciente" asp-action="Crear" class="btn btn-default btn-sm"><i class="fas fa-user-plus mr-1"></i> Nuevo paciente</a>
+</div>
+
+<div class="c-stats">
+    <div class="c-stat"><div class="c-stat-icon blue"><i class="fas fa-users"></i></div><div><span class="c-stat-val">@Model.TotalPacientes</span><span class="c-stat-lbl">Pacientes</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon green"><i class="fas fa-clipboard-check"></i></div><div><span class="c-stat-val">@Model.ControlesEsteMes</span><span class="c-stat-lbl">Ctrl. mes</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon red"><i class="fas fa-exclamation-circle"></i></div><div><span class="c-stat-val">@Model.ControlesVencidos</span><span class="c-stat-lbl">Vencidos</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon amber"><i class="fas fa-tint"></i></div><div><span class="c-stat-val">@Model.PacientesConAnemia</span><span class="c-stat-lbl">Anemia</span></div></div>
+</div>
+
+<div class="row">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header p-0">
+                <ul class="nav nav-tabs" id="tabAlertas">
+                    <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#tVencidos">Vencidos <span class="badge badge-danger ml-1">@Model.ControlesVencidosLista.Count</span></a></li>
+                    <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tProximos">7 días <span class="badge badge-warning ml-1">@Model.ControlesProximosLista.Count</span></a></li>
+                    <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tAnemia">Anemia <span class="badge badge-danger ml-1">@Model.AnemiaActivaLista.Count</span></a></li>
+                </ul>
+            </div>
+            <div class="card-body p-0 c-alert-list">
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="tVencidos">
+                        @if (!Model.ControlesVencidosLista.Any())
+                        { <div class="text-center text-muted py-3 small">Sin controles vencidos</div> }
+                        @foreach (var a in Model.ControlesVencidosLista)
+                        {
+                            <div class="c-alert-item">
+                                <span class="badge badge-danger">@a.DiasVencido d</span>
+                                <div class="flex-grow-1" style="min-width:0">
+                                    <div class="name">@a.NombreCompleto</div>
+                                    <div class="meta">@a.Dni · @a.Detalle</div>
+                                </div>
+                                <a asp-controller="ControlIntegrado" asp-action="Ficha" asp-route-idPaciente="@a.IdPaciente" class="btn btn-default btn-xs"><i class="fas fa-folder-open"></i></a>
+                            </div>
+                        }
+                    </div>
+                    <div class="tab-pane fade" id="tProximos">
+                        @foreach (var a in Model.ControlesProximosLista)
+                        {
+                            <div class="c-alert-item">
+                                <span class="badge badge-@(a.DiasRestantes == 0 ? "danger" : "warning")">@(a.DiasRestantes == 0 ? "HOY" : $"{a.DiasRestantes}d")</span>
+                                <div class="flex-grow-1" style="min-width:0">
+                                    <div class="name">@a.NombreCompleto</div>
+                                    <div class="meta">@a.Detalle · @a.Fecha?.ToString("dd/MM")</div>
+                                </div>
+                                <a asp-controller="ControlIntegrado" asp-action="Ficha" asp-route-idPaciente="@a.IdPaciente" class="btn btn-default btn-xs"><i class="fas fa-folder-open"></i></a>
+                            </div>
+                        }
+                    </div>
+                    <div class="tab-pane fade" id="tAnemia">
+                        @foreach (var a in Model.AnemiaActivaLista)
+                        {
+                            <div class="c-alert-item">
+                                <span class="badge badge-danger"><i class="fas fa-tint"></i></span>
+                                <div class="flex-grow-1" style="min-width:0">
+                                    <div class="name">@a.NombreCompleto</div>
+                                    <div class="meta">@a.Detalle</div>
+                                </div>
+                                <a asp-controller="ControlIntegrado" asp-action="Ficha" asp-route-idPaciente="@a.IdPaciente" class="btn btn-default btn-xs"><i class="fas fa-folder-open"></i></a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card"><div class="card-header"><h3 class="card-title">Grupo de edad</h3></div><div class="card-body c-chart"><canvas id="graficaEdad"></canvas></div></div>
+        <div class="card"><div class="card-header"><h3 class="card-title">Sexo</h3></div><div class="card-body c-chart" style="height:7rem"><canvas id="graficaSexo"></canvas></div></div>
+        <div class="card"><div class="card-header"><h3 class="card-title">Tendencia semanal</h3></div><div class="card-body c-chart" style="height:7rem"><canvas id="graficaTendencia"></canvas></div></div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/AdminLTE/plugins/chart.js/Chart.min.js"></script>
+    <script>
+        const palette = ['#1a5f8a','#3d7a6a','#6b7c8f','#9a7b3a','#b54848'];
+        const edadL = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PorGrupoEdad.Keys.ToList()));
+        const edadV = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PorGrupoEdad.Values.ToList()));
+        const sexoL = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PorSexo.Keys.ToList()));
+        const sexoV = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PorSexo.Values.ToList()));
+        const tendL = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TendenciaSemanal.Keys.ToList()));
+        const tendV = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TendenciaSemanal.Values.ToList()));
+        const opts = { responsive: true, maintainAspectRatio: false, legend: { labels: { font: { size: 10 }, boxWidth: 8 } } };
+        new Chart(document.getElementById('graficaEdad'), { type: 'doughnut', data: { labels: edadL, datasets: [{ label: 'Pacientes', data: edadV, backgroundColor: palette }] }, options: { ...opts, legend: { position: 'right', labels: { font: { size: 9 }, boxWidth: 6 } } } });
+        new Chart(document.getElementById('graficaSexo'), { type: 'horizontalBar', data: { labels: sexoL, datasets: [{ label: 'Pacientes', data: sexoV, backgroundColor: ['#1a5f8a','#b54848'] }] }, options: { ...opts, legend: { display: false }, scales: { xAxes: [{ ticks: { beginAtZero: true, fontSize: 9 } }] } } });
+        new Chart(document.getElementById('graficaTendencia'), { type: 'line', data: { labels: tendL, datasets: [{ label: 'Controles', data: tendV, borderColor: '#3d7a6a', backgroundColor: 'rgba(61,122,106,.08)', fill: true, tension: .3, pointRadius: 2 }] }, options: { ...opts, legend: { display: false }, scales: { yAxes: [{ ticks: { beginAtZero: true, fontSize: 9 } }] } } });
+    </script>
+}

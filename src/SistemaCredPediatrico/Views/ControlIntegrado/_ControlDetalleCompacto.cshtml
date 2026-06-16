@@ -1,0 +1,116 @@
+@model SistemaCredPediatrico.Models.Domain.ControlIntegrado
+@using SistemaCredPediatrico.Helpers
+@{
+    var p = Model.Paciente;
+    var docLabel = p?.TipoDocumento?.AbrevTipoDoc ?? p?.TipoDocumento?.DescripcionTipoDocumento ?? "DNI";
+    var vitALab = CoquitoVitaminaCatalog.EtiquetaPresentacion(Model.DosisVitaminaA, Model.EdadMeses);
+    var suplLab = CoquitoSuplementacionCatalog.EtiquetaPresentacionControl(
+        Model.Observaciones, Model.NumeroSuplemento, Model.TipoSuplemento);
+}
+
+<div class="c-ctrl-detalle">
+    <div class="c-ctrl-detalle-head">
+        <div>
+            <strong>@Model.GrupoEdad · Control @Model.NumeroControl</strong>
+            <span class="text-muted small d-block">
+                @Model.FechaControl.ToString("dd/MM/yyyy") · @Model.EdadMeses m (@Model.EdadDias d)
+                @if (Model.FechaProximoControl.HasValue)
+                {
+                    <span> · Próx. @Model.FechaProximoControl.Value.ToString("dd/MM/yyyy")</span>
+                }
+            </span>
+        </div>
+        <small class="text-muted">@Model.FechaRegistro.ToString("dd/MM/yy HH:mm") · @Model.UsuarioRegistro</small>
+    </div>
+
+    <div class="c-ctrl-metrics">
+        <div class="c-ctrl-metric">
+            <span class="lbl">Peso</span>
+            <span class="val">@(Model.Peso.HasValue ? $"{Model.Peso} kg" : "—")</span>
+        </div>
+        <div class="c-ctrl-metric">
+            <span class="lbl">Talla</span>
+            <span class="val">@(Model.Talla.HasValue ? $"{Model.Talla} cm" : "—")</span>
+        </div>
+        <div class="c-ctrl-metric">
+            <span class="lbl">IMC</span>
+            <span class="val">@(Model.IMC.HasValue ? Model.IMC.ToString() : "—")</span>
+        </div>
+        @if (Model.PerimetroCefalico.HasValue)
+        {
+            <div class="c-ctrl-metric">
+                <span class="lbl">PC</span>
+                <span class="val">@Model.PerimetroCefalico cm</span>
+            </div>
+        }
+        @if (Model.PerimetroAbdominal.HasValue)
+        {
+            <div class="c-ctrl-metric">
+                <span class="lbl">P. abd.</span>
+                <span class="val">@Model.PerimetroAbdominal cm</span>
+            </div>
+        }
+    </div>
+
+    <div class="c-ctrl-tags">
+        @if (Model.DiagnosticoNutricional != null)
+        {
+            <span class="badge badge-@(Model.DiagnosticoNutricional == "Normal" ? "success" : "warning")">Nut: @Model.DiagnosticoNutricional</span>
+        }
+        @if (Model.Hemoglobina.HasValue)
+        {
+            <span class="badge badge-@(Model.SeveridadAnemia == "Normal" ? "success" : Model.SeveridadAnemia == "Leve" ? "warning" : "danger")">
+                Hb @(Model.HemoglobinaAjustada ?? Model.Hemoglobina) g/dL · @Model.DiagnosticoAnemia
+            </span>
+        }
+        @if (Model.SuplementoEntregado)
+        {
+            <span class="badge badge-warning">
+                @(suplLab ?? Model.TipoSuplemento) @(Model.DosisSuplemento.HasValue ? $"{Model.DosisSuplemento}mg" : "")
+            </span>
+        }
+        @if (Model.VitaminaAEntregada && vitALab != null)
+        {
+            <span class="badge badge-success">Vit. A @vitALab</span>
+        }
+        @if (Model.ResultadoVigilanciaDesarrollo != null)
+        {
+            <span class="badge badge-@(Model.ResultadoVigilanciaDesarrollo == "Normal" ? "success" : "warning")">Vig. @Model.ResultadoVigilanciaDesarrollo</span>
+        }
+        @if (Model.ResultadoTamizajeEDI != null)
+        {
+            <span class="badge badge-@(Model.ResultadoTamizajeEDI == "Verde" ? "success" : Model.ResultadoTamizajeEDI == "Amarillo" ? "warning" : "danger")">EDI @Model.ResultadoTamizajeEDI</span>
+        }
+        @if (Model.RequiereATD)
+        {
+            <span class="badge badge-danger">Requiere ATD</span>
+        }
+        @if (Model.VacunasCorresponden != null)
+        {
+            <span class="badge badge-@(Model.VacunasVerificadas ? "success" : "secondary")" title="@Model.VacunasCorresponden">
+                Vacunas @(Model.VacunasVerificadas ? "✓" : "?")
+            </span>
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Observaciones) || !string.IsNullOrWhiteSpace(Model.Recomendaciones))
+    {
+        <div class="c-ctrl-notas small">
+            @if (!string.IsNullOrWhiteSpace(Model.Observaciones))
+            {
+                <p class="mb-1"><span class="text-muted">Obs:</span> @Model.Observaciones</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Recomendaciones))
+            {
+                <p class="mb-0"><span class="text-muted">Rec:</span> @Model.Recomendaciones</p>
+            }
+        </div>
+    }
+
+    @if (ViewData["MostrarPaciente"] as bool? == true && p != null)
+    {
+        <div class="c-ctrl-paciente small text-muted border-top pt-2 mt-2">
+            @p.Nombres @p.Apellidos · @docLabel @p.Dni · Nac. @p.FechaNacimiento.ToString("dd/MM/yyyy")
+        </div>
+    }
+</div>

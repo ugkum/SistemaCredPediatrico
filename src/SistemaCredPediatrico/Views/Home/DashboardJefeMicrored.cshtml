@@ -1,0 +1,76 @@
+@model SistemaCredPediatrico.Models.ViewModels.DashboardJefeMicroredViewModel
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Panel microred";
+    ViewData["Subtitle"] = Model.NombreMicrored;
+}
+
+<div class="c-filters mb-2" style="border:1px solid var(--c-border);border-radius:4px">
+    <form method="get" class="mb-0">
+        <div class="col-auto d-inline-block" style="min-width:12rem">
+            <label>IPRESS</label>
+            <select name="filtroIpress" class="custom-select custom-select-sm" onchange="this.form.submit()">
+                <option value="">Todas</option>
+                @foreach (var ip in Model.PorIpress) { <option value="@ip.IdIpress" selected="@(Model.FiltroIpressId == ip.IdIpress)">@ip.NombreIpress</option> }
+            </select>
+        </div>
+    </form>
+</div>
+
+<div class="c-stats">
+    <div class="c-stat"><div class="c-stat-icon blue"><i class="fas fa-users"></i></div><div><span class="c-stat-val">@Model.TotalPacientes</span><span class="c-stat-lbl">Pacientes</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon green"><i class="fas fa-clipboard-check"></i></div><div><span class="c-stat-val">@Model.ControlesEsteMes</span><span class="c-stat-lbl">Ctrl. mes</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon red"><i class="fas fa-exclamation-circle"></i></div><div><span class="c-stat-val">@Model.ControlesVencidos</span><span class="c-stat-lbl">Vencidos</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon amber"><i class="fas fa-tint"></i></div><div><span class="c-stat-val">@Model.PacientesConAnemia</span><span class="c-stat-lbl">Anemia</span></div></div>
+</div>
+
+<div class="row">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Por IPRESS</h3></div>
+            <div class="card-body p-0">
+                <table class="table table-sm table-striped mb-0">
+                    <thead><tr><th>IPRESS</th><th class="text-center">Pac.</th><th class="text-center">Ctrl.</th><th class="text-center">Anemia</th></tr></thead>
+                    <tbody>
+                    @foreach (var ip in Model.PorIpress)
+                    {
+                        <tr><td>@ip.NombreIpress</td><td class="text-center">@ip.TotalPacientes</td><td class="text-center">@ip.ControlesEsteMes</td>
+                            <td class="text-center">@if (ip.PacientesConAnemia > 0) { <span class="badge badge-warning">@ip.PacientesConAnemia</span> } else { <span class="text-muted">—</span> }</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Personal</h3></div>
+            <div class="card-body p-0">
+                <table class="table table-sm table-striped mb-0">
+                    <thead><tr><th>Nombre</th><th>IPRESS</th><th class="text-center">Pac.</th><th class="text-center">Rol</th></tr></thead>
+                    <tbody>
+                    @if (!Model.PorPersonal.Any()) { <tr><td colspan="4" class="text-center text-muted py-3">Sin personal</td></tr> }
+                    @foreach (var p in Model.PorPersonal)
+                    {
+                        <tr><td>@p.NombrePersonal</td><td class="text-muted">@p.NombreIpress</td><td class="text-center">@p.PacientesACargo</td><td class="text-center"><span class="badge badge-primary">@p.Rol</span></td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Alertas</h3></div>
+            <div class="card-body p-0 c-alert-list" style="max-height:12rem">
+                @foreach (var a in Model.Alertas.Take(10))
+                {
+                    <div class="c-alert-item">
+                        <span class="badge badge-@(a.Badge == "danger" ? "danger" : "warning")">@(a.DiasVencido.HasValue ? $"{a.DiasVencido}d" : $"{a.DiasRestantes}d")</span>
+                        <div style="min-width:0"><div class="name">@a.NombreCompleto</div><div class="meta">@a.Detalle</div></div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

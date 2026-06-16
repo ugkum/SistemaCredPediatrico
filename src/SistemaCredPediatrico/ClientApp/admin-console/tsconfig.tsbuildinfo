@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/api/client.ts","./src/components/confirmaction.tsx","./src/components/fileuploadcard.tsx","./src/components/historialtable.tsx","./src/components/jobprogress.tsx","./src/components/statcard.tsx","./src/pages/importacionconsole.tsx","./src/pages/maestrosnacionalconsole.tsx"],"version":"5.9.3"}

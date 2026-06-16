@@ -1,0 +1,164 @@
+@model SistemaCredPediatrico.Models.ViewModels.HisGestionViewModel
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Gestión de datos HIS";
+}
+
+<div class="container-fluid">
+    <div class="content-header mb-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap">
+            <div>
+                <h4 class="mb-0"><i class="fas fa-database text-primary"></i> Centro de Gestión HIS</h4>
+                <small class="text-muted">Importación, limpieza y recarga sin duplicar datos — rol Informática</small>
+            </div>
+            <div>
+                <a asp-controller="Importacion" asp-action="Index" class="btn btn-success btn-sm">
+                    <i class="fas fa-cloud-upload-alt"></i> Ir a importar
+                </a>
+                <a asp-controller="HisConfig" asp-action="Mapeo" class="btn btn-outline-primary btn-sm">
+                    <i class="fas fa-link"></i> Mapeo IPRESS
+                </a>
+            </div>
+        </div>
+    </div>
+
+    @if (TempData["Exito"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            <i class="fas fa-check-circle"></i> @TempData["Exito"]
+            <button type="button" class="close" data-dismiss="alert">&times;</button>
+        </div>
+    }
+
+    <div class="row">
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-info">
+                <div class="inner"><h3>@Model.MaestrosEstablecimientos</h3><p>IPRESS maestro HIS</p></div>
+                <div class="icon"><i class="fas fa-hospital"></i></div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-success">
+                <div class="inner"><h3>@Model.PacientesImportados</h3><p>Pacientes en sistema</p></div>
+                <div class="icon"><i class="fas fa-baby"></i></div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-primary">
+                <div class="inner"><h3>@Model.ControlesImportados</h3><p>Controles CRED importados</p></div>
+                <div class="icon"><i class="fas fa-heartbeat"></i></div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="small-box @(Model.MaestrosCargados ? "bg-teal" : "bg-warning")">
+                <div class="inner"><h3>@(Model.MaestrosCargados ? "OK" : "!")</h3><p>Maestros UGKUM INNOVA</p></div>
+                <div class="icon"><i class="fas fa-book"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card card-outline card-danger">
+                <div class="card-header"><h3 class="card-title"><i class="fas fa-broom"></i> Limpiar maestros (borrado completo)</h3></div>
+                <div class="card-body">
+                    <p class="text-muted small">
+                        Elimina <strong>toda</strong> la tabla staging de cada maestro en la base de datos.
+                        Use esto antes de reimportar datos actualizados desde archivos HIS (paciente/personal/registrador nuevos).
+                    </p>
+                    <form asp-action="LimpiarTodosMaestrosStaging" method="post" class="mb-3"
+                          onsubmit="return confirm('¿Borrar por completo los 3 maestros staging? (@Model.StagingPacientes + @Model.StagingPersonal + @Model.StagingRegistradores registros). Luego deberá reimportar desde Importación.')">
+                        @Html.AntiForgeryToken()
+                        <button class="btn btn-danger btn-sm"><i class="fas fa-trash-alt"></i> Limpiar los 3 maestros</button>
+                    </form>
+                    <div class="d-flex flex-wrap gap-2">
+                        <form asp-action="LimpiarPacientesStaging" method="post" class="d-inline"
+                              onsubmit="return confirm('¿Borrar COMPLETO MAESTRO_PACIENTE staging? (@Model.StagingPacientes registros)')">
+                            @Html.AntiForgeryToken()
+                            <button class="btn btn-outline-danger btn-sm"><i class="fas fa-trash"></i> Pacientes (@Model.StagingPacientes)</button>
+                        </form>
+                        <form asp-action="LimpiarPersonalStaging" method="post" class="d-inline"
+                              onsubmit="return confirm('¿Borrar COMPLETO MAESTRO_PERSONAL staging? (@Model.StagingPersonal registros)')">
+                            @Html.AntiForgeryToken()
+                            <button class="btn btn-outline-danger btn-sm"><i class="fas fa-trash"></i> Personal (@Model.StagingPersonal)</button>
+                        </form>
+                        <form asp-action="LimpiarRegistradoresStaging" method="post" class="d-inline"
+                              onsubmit="return confirm('¿Borrar COMPLETO MAESTRO_REGISTRADOR staging? (@Model.StagingRegistradores registros)')">
+                            @Html.AntiForgeryToken()
+                            <button class="btn btn-outline-danger btn-sm"><i class="fas fa-trash"></i> Registradores (@Model.StagingRegistradores)</button>
+                        </form>
+                    </div>
+                    <hr />
+                    <form asp-action="LimpiarPacientesImportados" method="post"
+                          onsubmit="return confirm('¿Eliminar TODOS los pacientes importados del sistema? También borra sus controles.')">
+                        @Html.AntiForgeryToken()
+                        <button class="btn btn-danger btn-sm"><i class="fas fa-exclamation-triangle"></i> Limpiar pacientes importados (@Model.PacientesImportados)</button>
+                    </form>
+                    <small class="text-muted d-block mt-2">Use esto antes de recargar MAESTRO_PACIENTE completo.</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card card-outline card-primary">
+                <div class="card-header"><h3 class="card-title"><i class="fas fa-calendar-alt"></i> Nominal por mes</h3></div>
+                <div class="card-body p-0 table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="thead-light">
+                            <tr><th>Periodo</th><th>Filas</th><th>Pacientes</th><th>CRED</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                        @if (!Model.NominalPorMes.Any())
+                        {
+                            <tr><td colspan="5" class="text-center py-4 text-muted">Sin nominal cargado aún</td></tr>
+                        }
+                        @foreach (var m in Model.NominalPorMes)
+                        {
+                            <tr>
+                                <td><strong>@m.PeriodoTexto</strong><br><small class="text-muted">@m.Mes.ToString("D2")/@m.Anio</small></td>
+                                <td><span class="badge badge-info">@m.FilasStaging</span></td>
+                                <td>@m.PacientesDistintos</td>
+                                <td><span class="badge badge-success">@m.ControlesProduccion</span></td>
+                                <td>
+                                    <form asp-action="LimpiarNominalMes" method="post" class="d-inline"
+                                          onsubmit="return confirm('¿Limpiar @m.PeriodoTexto? Borra nominal staging y controles importados de ese mes.')">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="anio" value="@m.Anio" />
+                                        <input type="hidden" name="mes" value="@m.Mes" />
+                                        <button class="btn btn-outline-danger btn-xs btn-sm"><i class="fas fa-trash"></i> Limpiar mes</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-footer small text-muted">
+                    <i class="fas fa-info-circle"></i> Para recargar un mes: <strong>Limpiar mes</strong> → importar nominal HIS de nuevo.
+                    Total staging nominal: @Model.StagingNominal filas.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h3 class="card-title"><i class="fas fa-history"></i> Últimas importaciones</h3></div>
+        <div class="card-body p-0 table-responsive">
+            <table class="table table-sm mb-0">
+                <thead><tr><th>#</th><th>Fecha</th><th>Estado</th><th>Pac.</th><th>CRED</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var h in Model.UltimasImportaciones)
+                {
+                    <tr>
+                        <td>@h.IdImportacion</td>
+                        <td>@h.FechaInicio.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td><span class="badge badge-@(h.Estado == "Completado" ? "success" : h.Estado == "Error" ? "danger" : "warning")">@h.Estado</span></td>
+                        <td>@h.PacientesProcesados</td>
+                        <td>@h.ControlesProcesados</td>
+                        <td><a asp-controller="Importacion" asp-action="Detalle" asp-route-id="@h.IdImportacion" class="btn btn-xs btn-outline-secondary btn-sm">Detalle</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

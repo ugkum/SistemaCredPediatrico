@@ -1,0 +1,434 @@
+@using SistemaCredPediatrico.Helpers
+@model List<SistemaCredPediatrico.Models.Domain.ControlIntegrado>
+
+@{
+    Layout = "_Layout";
+    var paciente = ViewBag.Paciente as SistemaCredPediatrico.Models.Domain.Paciente;
+    ViewData["Title"] = "Ficha CRED";
+    ViewData["Subtitle"] = paciente != null ? $"{paciente.Nombres} {paciente.Apellidos}" : null;
+    var programacion = ViewBag.Programacion as
+        List<SistemaCredPediatrico.Models.Domain.ProgramacionControl>;
+    var hoy = DateTime.Today;
+    var tabActivoFicha = paciente != null
+        ? CredGrupoEdadHelper.ObtenerClaveGrupo(paciente.FechaNacimiento)
+        : "m1";
+}
+
+@functions {
+    private static decimal ObtenerPesoEsperado(int edadMeses)
+    {
+        return edadMeses switch
+        {
+            0 => 3.0m,
+            1 => 4.0m,
+            2 => 4.5m,
+            3 => 5.1m,
+            4 => 5.8m,
+            5 => 6.4m,
+            6 => 7.0m,
+            7 => 7.5m,
+            8 => 7.9m,
+            9 => 8.3m,
+            10 => 8.7m,
+            11 => 9.1m,
+            12 => 9.5m,
+            13 => 9.9m,
+            14 => 10.3m,
+            15 => 10.7m,
+            16 => 11.0m,
+            17 => 11.3m,
+            18 => 11.6m,
+            19 => 11.9m,
+            20 => 12.2m,
+            21 => 12.4m,
+            22 => 12.6m,
+            23 => 12.8m,
+            24 => 13.0m,
+            _ => 13.0m,
+        };
+    }
+
+    private static decimal ObtenerTallaEsperada(int edadMeses)
+    {
+        return edadMeses switch
+        {
+            0 => 49m,
+            1 => 55m,
+            2 => 58m,
+            3 => 63m,
+            4 => 68m,
+            5 => 70m,
+            6 => 73m,
+            7 => 75m,
+            8 => 78m,
+            9 => 80m,
+            10 => 82m,
+            11 => 84m,
+            12 => 86m,
+            13 => 88m,
+            14 => 90m,
+            15 => 92m,
+            16 => 94m,
+            17 => 95m,
+            18 => 97m,
+            19 => 99m,
+            20 => 100m,
+            21 => 102m,
+            22 => 103m,
+            23 => 104m,
+            24 => 105m,
+            _ => 105m,
+        };
+    }
+
+    private static decimal ObtenerPerimetroCefalicoEsperado(int edadMeses)
+    {
+        return edadMeses switch
+        {
+            0 => 35m,
+            1 => 40m,
+            2 => 42m,
+            3 => 44m,
+            4 => 46m,
+            5 => 48m,
+            6 => 49m,
+            7 => 50m,
+            8 => 51m,
+            9 => 52m,
+            10 => 52.5m,
+            11 => 53m,
+            12 => 53.5m,
+            13 => 54m,
+            14 => 54.5m,
+            15 => 55m,
+            16 => 55.5m,
+            17 => 56m,
+            18 => 56.5m,
+            19 => 57m,
+            20 => 57.5m,
+            21 => 58m,
+            22 => 58.5m,
+            23 => 59m,
+            24 => 60m,
+            _ => 60m,
+        };
+    }
+
+    private static string CalcularClasificacionPesoEdad(decimal? peso, int edadMeses)
+    {
+        if (!peso.HasValue)
+        {
+            return "Sin datos";
+        }
+
+        var esperado = ObtenerPesoEsperado(edadMeses);
+        if (peso.Value < esperado * 0.90m)
+        {
+            return "Bajo peso";
+        }
+        if (peso.Value > esperado * 1.10m)
+        {
+            return "Sobrepeso";
+        }
+
+        return "Normal";
+    }
+
+    private static string CalcularClasificacionTallaEdad(decimal? talla, int edadMeses)
+    {
+        if (!talla.HasValue)
+        {
+            return "Sin datos";
+        }
+
+        var esperado = ObtenerTallaEsperada(edadMeses);
+        if (talla.Value < esperado * 0.95m)
+        {
+            return "Talla baja";
+        }
+        if (talla.Value > esperado * 1.05m)
+        {
+            return "Talla alta";
+        }
+
+        return "Normal";
+    }
+
+    private static string CalcularClasificacionPesoTalla(decimal? peso, decimal? talla)
+    {
+        if (!peso.HasValue || !talla.HasValue || talla.Value <= 0)
+        {
+            return "Sin datos";
+        }
+
+        var tallaM = talla.Value / 100m;
+        var imc = peso.Value / (tallaM * tallaM);
+        if (imc < 14m)
+        {
+            return "Bajo peso";
+        }
+        if (imc > 18m)
+        {
+            return "Sobrepeso";
+        }
+
+        return "Normal";
+    }
+
+    private static string CalcularClasificacionCefalico(decimal? perimetro, int edadMeses)
+    {
+        if (!perimetro.HasValue)
+        {
+            return "Sin datos";
+        }
+        if (edadMeses > 36)
+        {
+            return "Fuera de rango";
+        }
+
+        var esperado = ObtenerPerimetroCefalicoEsperado(edadMeses);
+        if (perimetro.Value < esperado * 0.95m)
+        {
+            return "Microcefalia";
+        }
+        if (perimetro.Value > esperado * 1.05m)
+        {
+            return "Macrocefalia";
+        }
+
+        return "Normal";
+    }
+}
+
+<div class="c-toolbar">
+    <a asp-controller="Paciente" asp-action="Index" class="btn btn-default btn-sm"><i class="fas fa-arrow-left mr-1"></i> Registro</a>
+</div>
+
+<div class="c-patient-bar">
+    <span class="name">@paciente?.Nombres @paciente?.Apellidos</span>
+    @if (paciente?.EsDuplicadoDni == true) { <span class="badge badge-warning">DNI duplicado</span> }
+    <span class="c-patient-chip">@(paciente?.TipoDocumento?.AbrevTipoDoc ?? "Doc."): <strong>@paciente?.Dni</strong></span>
+    @if (paciente?.HisIdPaciente.HasValue == true) { <span class="c-patient-chip">HIS: <strong>@paciente.HisIdPaciente</strong></span> }
+    <span class="c-patient-chip">Nac: <strong>@paciente?.FechaNacimiento.ToString("dd/MM/yyyy")</strong></span>
+    @{
+        var dias = (int)(hoy - paciente!.FechaNacimiento).TotalDays;
+        var anios = dias / 365;
+        var mesesEdad = (dias % 365) / 30;
+    }
+    <span class="c-patient-chip">Edad: <strong>@(anios > 0 ? $"{anios}a " : "")@(mesesEdad > 0 ? $"{mesesEdad}m" : $"{dias}d")</strong></span>
+    <span class="c-patient-chip">@(paciente?.Sexo == "M" ? "Masc." : "Fem.")</span>
+    @if (paciente?.Prematuro == true) { <span class="badge badge-warning">Prem. @paciente.SemanaGestacion sem.</span> }
+</div>
+
+@* ── ALERTAS ── *@
+@if (TempData["Exito"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show">
+        <i class="fas fa-check-circle mr-1"></i> @TempData["Exito"]
+        <button type="button" class="close" data-dismiss="alert">
+            <span>&times;</span>
+        </button>
+    </div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show">
+        <i class="fas fa-exclamation-triangle mr-1"></i> @TempData["Error"]
+        <button type="button" class="close" data-dismiss="alert">
+            <span>&times;</span>
+        </button>
+    </div>
+}
+
+<ul class="nav c-tabs mb-2" id="fichaTabsGrupoEdad">
+            @foreach (var tab in CredGrupoEdadHelper.TabsPediatricos)
+            {
+                <li class="nav-item">
+                    <a class="nav-link @(tab.Clave == tabActivoFicha ? "active" : "")" href="#" data-tab="@tab.Clave">
+                        <i class="fas @tab.Icono mr-1"></i> @tab.Etiqueta
+                    </a>
+                </li>
+            }
+</ul>
+
+<div class="row ficha-layout">
+
+    @* ── Programación ── *@
+    <div class="col-lg-4">
+        <div class="card card-success card-outline mb-2">
+            <div class="card-header py-2">
+                <h3 class="card-title text-sm"><i class="fas fa-calendar-alt mr-1"></i> Programación CRED</h3>
+            </div>
+            <div class="card-body ficha-scroll py-2 px-2" id="panelProgramacion">
+                @foreach (var ctrl in programacion ?? new())
+                {
+                    var tabCtrl = CredGrupoEdadHelper.MapearNombreGrupoATab(ctrl.GrupoEdad)
+                        ?? CredGrupoEdadHelper.MapearEdadDiasATab(ctrl.EdadDiasEsperada) ?? "m1";
+                    var css = ctrl.EsRealizado ? "realizado" :
+                              ctrl.EsVencido ? "vencido" :
+                              ctrl.EsProximo ? "proximo" : "pendiente";
+
+                    <div class="timeline-card @css ficha-item-grupo ficha-prog-item mb-1" data-tab-grupo="@tabCtrl" style="display:none">
+                        <div class="d-flex align-items-center justify-content-between px-2 py-1">
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="small font-weight-bold">
+                                    Ctrl. @ctrl.NumeroControl
+                                    <span class="badge badge-@(ctrl.Badge == "success" ? "success" : ctrl.Badge == "danger" ? "danger" : ctrl.Badge == "warning" ? "warning" : "secondary") ml-1">@ctrl.EstadoTexto</span>
+                                </div>
+                                <div class="text-muted" style="font-size:10px">@ctrl.EdadTexto · @ctrl.FechaProgramada.ToString("dd/MM/yy")</div>
+                            </div>
+                            <div class="ml-1 shrink-0">
+                                @if (ctrl.EsRealizado && ctrl.IdControlRealizado.HasValue)
+                                {
+                                    <button type="button" class="btn btn-success btn-xs btn-ver-detalle" data-id="@ctrl.IdControlRealizado" title="Ver detalle">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                }
+                                else if (!ctrl.EsRealizado && ViewBag.PuedeRegistrarControl == true && ctrl.EsVencido)
+                                {
+                                    <a asp-action="Registrar" asp-route-idPaciente="@paciente?.IdPaciente"
+                                       asp-route-numeroControl="@ctrl.NumeroControl" asp-route-grupoEdad="@ctrl.GrupoEdad"
+                                       class="btn btn-danger btn-xs" title="Registrar"><i class="fas fa-plus"></i></a>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @* ── Historial + detalle en una pantalla ── *@
+    <div class="col-lg-8">
+        <div class="card card-primary card-outline mb-2">
+            <div class="card-header py-2">
+                <h3 class="card-title text-sm"><i class="fas fa-clipboard-check mr-1"></i> Controles realizados</h3>
+            </div>
+            <div class="card-body p-0 ficha-split-wrap">
+                <div class="row no-gutters ficha-split">
+                    <div class="col-md-5 border-right ficha-hist-col">
+                        <div class="ficha-scroll" id="panelHistorial">
+                            @if (!Model.Any())
+                            {
+                                <div class="text-center text-muted py-4 small" id="historialVacio">
+                                    Sin controles registrados
+                                </div>
+                            }
+                            @foreach (var c in Model)
+                            {
+                                var tabHist = CredGrupoEdadHelper.MapearNombreGrupoATab(c.GrupoEdad) ?? "m1";
+                                <div class="ficha-hist-item ficha-item-grupo border-bottom px-2 py-1"
+                                     data-tab-grupo="@tabHist" data-id="@c.IdControl" style="display:none">
+                                    <div class="d-flex align-items-start justify-content-between">
+                                        <div class="min-w-0 flex-grow-1 btn-ver-detalle" role="button" data-id="@c.IdControl" style="cursor:pointer">
+                                            <div class="small font-weight-bold text-truncate">@c.GrupoEdad · Ctrl. @c.NumeroControl</div>
+                                            <div class="text-muted" style="font-size:10px">@c.FechaControl.ToString("dd/MM/yy") · @c.EdadMeses m</div>
+                                            <div class="mt-0 d-flex flex-wrap gap-1" style="font-size:10px">
+                                                @if (c.Peso.HasValue) { <span>@c.Peso kg</span> }
+                                                @if (c.Talla.HasValue) { <span>@c.Talla cm</span> }
+                                                @if (c.HemoglobinaAjustada.HasValue) { <span class="text-danger">Hb @c.HemoglobinaAjustada</span> }
+                                                @if (c.DiagnosticoNutricional != null)
+                                                {
+                                                    <span class="badge badge-@(c.DiagnosticoNutricional == "Normal" ? "success" : "warning") py-0">@c.DiagnosticoNutricional</span>
+                                                }
+                                            </div>
+                                        </div>
+                                        <div class="ml-1 shrink-0">
+                                            <button type="button" class="btn btn-info btn-xs btn-ver-detalle" data-id="@c.IdControl" title="Ver"><i class="fas fa-eye"></i></button>
+                                            <form asp-action="Eliminar" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@c.IdControl" />
+                                                <input type="hidden" name="idPaciente" value="@c.IdPaciente" />
+                                                <button type="submit" class="btn btn-danger btn-xs" onclick="return confirm('¿Eliminar?')"><i class="fas fa-trash"></i></button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                    <div class="col-md-7 ficha-det-col">
+                        <div id="detallePlaceholder" class="ficha-detalle-placeholder">
+                            <i class="fas fa-hand-pointer d-block mb-2"></i>
+                            Seleccione un control para ver el detalle
+                        </div>
+                        <div id="detalleContenido" class="ficha-scroll p-2" style="display:none"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const tabActivo = '@tabActivoFicha';
+            const detalleUrl = '@Url.Action("DetallePanel", "ControlIntegrado")';
+            const placeholder = document.getElementById('detallePlaceholder');
+            const contenedor = document.getElementById('detalleContenido');
+
+            async function cargarDetalle(id) {
+                if (!contenedor || !id) return;
+                document.querySelectorAll('.ficha-hist-item').forEach(function (el) {
+                    el.classList.toggle('active', el.dataset.id === String(id));
+                });
+                placeholder.style.display = 'none';
+                contenedor.style.display = '';
+                contenedor.innerHTML = '<div class="text-muted small py-3 text-center">Cargando…</div>';
+                try {
+                    const r = await fetch(detalleUrl + '?id=' + id);
+                    if (!r.ok) throw new Error('No encontrado');
+                    contenedor.innerHTML = await r.text();
+                } catch {
+                    contenedor.innerHTML = '<div class="text-danger small py-3 text-center">No se pudo cargar el detalle</div>';
+                }
+            }
+
+            function primerHistorialVisible(clave) {
+                const items = document.querySelectorAll('.ficha-hist-item.ficha-item-grupo');
+                for (const el of items) {
+                    if (el.dataset.tabGrupo === clave && el.style.display !== 'none') return el;
+                }
+                return null;
+            }
+
+            function mostrarGrupo(clave) {
+                document.querySelectorAll('#fichaTabsGrupoEdad .nav-link').forEach(function (a) {
+                    a.classList.toggle('active', a.dataset.tab === clave);
+                });
+                let histVisibles = 0;
+                document.querySelectorAll('.ficha-item-grupo').forEach(function (el) {
+                    const show = el.dataset.tabGrupo === clave;
+                    el.style.display = show ? '' : 'none';
+                    if (show && el.closest('#panelHistorial')) histVisibles++;
+                });
+                const vacio = document.getElementById('historialVacio');
+                if (vacio) vacio.style.display = histVisibles > 0 ? 'none' : '';
+                const primero = primerHistorialVisible(clave);
+                if (primero && primero.dataset.id) cargarDetalle(primero.dataset.id);
+                else if (placeholder && contenedor) {
+                    placeholder.style.display = '';
+                    contenedor.style.display = 'none';
+                    contenedor.innerHTML = '';
+                    document.querySelectorAll('.ficha-hist-item').forEach(function (el) { el.classList.remove('active'); });
+                }
+            }
+            document.querySelectorAll('#fichaTabsGrupoEdad .nav-link').forEach(function (a) {
+                a.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    mostrarGrupo(this.dataset.tab);
+                });
+            });
+            document.querySelectorAll('.btn-ver-detalle').forEach(function (btn) {
+                btn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    cargarDetalle(this.dataset.id);
+                });
+            });
+
+            mostrarGrupo(tabActivo);
+        })();
+    </script>
+}

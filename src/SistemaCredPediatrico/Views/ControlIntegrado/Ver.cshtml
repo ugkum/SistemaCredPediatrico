@@ -1,0 +1,29 @@
+@model SistemaCredPediatrico.Models.Domain.ControlIntegrado
+@{
+    Layout = "_Layout";
+    var p = Model.Paciente;
+    ViewData["Title"] = "Detalle del control";
+    ViewData["Subtitle"] = $"{Model.GrupoEdad} · N°{Model.NumeroControl}";
+}
+
+<div class="c-toolbar">
+    <a asp-action="Ficha" asp-route-idPaciente="@Model.IdPaciente" class="btn btn-default btn-sm">
+        <i class="fas fa-arrow-left mr-1"></i> Ficha
+    </a>
+</div>
+
+@if (p != null)
+{
+    <div class="c-patient-bar">
+        <span class="name">@p.Nombres @p.Apellidos</span>
+        <span class="c-patient-chip">@(p.TipoDocumento?.AbrevTipoDoc ?? "Doc."): <strong>@p.Dni</strong></span>
+        <span class="c-patient-chip">Nac: <strong>@p.FechaNacimiento.ToString("dd/MM/yyyy")</strong></span>
+        <span class="c-patient-chip">@(p.Sexo == "M" ? "Masc." : "Fem.")</span>
+    </div>
+}
+
+<div class="card card-outline card-primary">
+    <div class="card-body p-2">
+        @await Html.PartialAsync("_ControlDetalleCompacto", Model)
+    </div>
+</div>

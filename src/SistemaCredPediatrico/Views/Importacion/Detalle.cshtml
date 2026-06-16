@@ -1,0 +1,59 @@
+@model SistemaCredPediatrico.Models.Domain.His.HisImportacion
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = $"Importación #{Model.IdImportacion}";
+}
+
+<div class="container-fluid">
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">
+                <i class="fas fa-file-import mr-2"></i> Detalle Importación #@Model.IdImportacion
+            </h3>
+            <div class="card-tools">
+                <a asp-action="Index" class="btn btn-sm btn-secondary"><i class="fas fa-arrow-left"></i> Volver</a>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <table class="table table-bordered">
+                        <tr><th>Estado</th><td><span class="badge badge-info">@Model.Estado</span></td></tr>
+                        <tr><th>Progreso</th><td>
+                            <div class="progress" style="height:20px">
+                                <div class="progress-bar bg-success" style="width:@Model.ProgresoPorcentaje%">@Model.ProgresoPorcentaje%</div>
+                            </div>
+                            <small>@Model.FaseActual</small>
+                        </td></tr>
+                        <tr><th>Usuario</th><td>@Model.UsuarioImportacion</td></tr>
+                        <tr><th>Inicio</th><td>@Model.FechaInicio.ToString("dd/MM/yyyy HH:mm:ss")</td></tr>
+                        <tr><th>Fin</th><td>@(Model.FechaFin?.ToString("dd/MM/yyyy HH:mm:ss") ?? "-")</td></tr>
+                    </table>
+                </div>
+                <div class="col-md-6">
+                    <table class="table table-bordered">
+                        <tr><th>Pacientes cargados</th><td>@Model.PacientesCargados</td></tr>
+                        <tr><th>Pacientes procesados</th><td class="text-success font-weight-bold">@Model.PacientesProcesados</td></tr>
+                        <tr><th>Nominal cargado</th><td>@Model.NominalCargado filas</td></tr>
+                        <tr><th>Controles CRED</th><td class="text-primary font-weight-bold">@Model.ControlesProcesados</td></tr>
+                        <tr><th>Hemoglobinas</th><td>@Model.HemoglobinasProcesadas</td></tr>
+                        <tr><th>Vacunas</th><td>@Model.VacunasProcesadas</td></tr>
+                        <tr><th>Suplementos</th><td>@Model.SuplementosProcesados</td></tr>
+                        <tr><th>Omitidos</th><td>@Model.RegistrosOmitidos</td></tr>
+                    </table>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(Model.MensajeError))
+            {
+                <div class="alert alert-danger">@Model.MensajeError</div>
+            }
+
+            @if (!string.IsNullOrEmpty(Model.DetalleLog))
+            {
+                <h5>Log de procesamiento</h5>
+                <pre class="bg-light p-3 border rounded" style="max-height:400px;overflow:auto">@Model.DetalleLog</pre>
+            }
+        </div>
+    </div>
+</div>

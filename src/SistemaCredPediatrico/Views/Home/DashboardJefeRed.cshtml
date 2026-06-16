@@ -1,0 +1,88 @@
+@model SistemaCredPediatrico.Models.ViewModels.DashboardJefeRedViewModel
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Panel de red";
+    ViewData["Subtitle"] = Model.NombreRed;
+}
+
+<div class="c-filters mb-2" style="border:1px solid var(--c-border);border-radius:4px">
+    <form method="get" class="row align-items-end no-gutters mb-0" style="gap:.35rem 0">
+        <div class="col-auto" style="min-width:10rem">
+            <label>Microred</label>
+            <select name="filtroMicro" id="filtroMicro" class="custom-select custom-select-sm" onchange="cargarIpressPorMicrored(); this.form.submit()">
+                <option value="">Todas</option>
+                @foreach (var m in Model.PorMicrored) { <option value="@m.IdMicrored" selected="@(Model.FiltroMicroredId == m.IdMicrored)">@m.NombreMicrored</option> }
+            </select>
+        </div>
+        <div class="col-auto" style="min-width:10rem">
+            <label>IPRESS</label>
+            <select name="filtroIpress" id="filtroIpress" class="custom-select custom-select-sm" onchange="this.form.submit()">
+                <option value="">Todas</option>
+                @if (ViewBag.IpressList != null) { @foreach (var ip in ViewBag.IpressList) { <option value="@ip.IdIpress" selected="@(Model.FiltroIpressId == ip.IdIpress)">@ip.Nombre</option> } }
+            </select>
+        </div>
+    </form>
+</div>
+
+<div class="c-stats">
+    <div class="c-stat"><div class="c-stat-icon blue"><i class="fas fa-users"></i></div><div><span class="c-stat-val">@Model.TotalPacientes</span><span class="c-stat-lbl">Pacientes</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon green"><i class="fas fa-clipboard-check"></i></div><div><span class="c-stat-val">@Model.ControlesEsteMes</span><span class="c-stat-lbl">Ctrl. mes</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon red"><i class="fas fa-exclamation-circle"></i></div><div><span class="c-stat-val">@Model.ControlesVencidos</span><span class="c-stat-lbl">Vencidos</span></div></div>
+    <div class="c-stat"><div class="c-stat-icon amber"><i class="fas fa-tint"></i></div><div><span class="c-stat-val">@Model.PacientesConAnemia</span><span class="c-stat-lbl">Anemia</span></div></div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Microred / IPRESS</h3></div>
+            <div class="card-body p-0 c-table-wrap" style="max-height:20rem">
+                <table class="table table-sm table-hover mb-0">
+                    <thead><tr><th>Establecimiento</th><th class="text-center">Pac.</th><th class="text-center">Ctrl.</th><th class="text-center">Alertas</th></tr></thead>
+                    <tbody>
+                    @foreach (var micro in Model.PorMicrored)
+                    {
+                        <tr class="font-weight-bold"><td><i class="fas fa-hospital text-muted mr-1"></i>@micro.NombreMicrored</td>
+                            <td class="text-center">@micro.TotalPacientes</td><td class="text-center">@micro.ControlesEsteMes</td>
+                            <td class="text-center">@if (micro.ControlesVencidos > 0) { <span class="badge badge-danger">@micro.ControlesVencidos</span> }</td></tr>
+                        @foreach (var ip in micro.PorIpress)
+                        {
+                            <tr><td class="pl-4"><i class="fas fa-clinic-medical text-muted mr-1"></i>@ip.NombreIpress</td>
+                                <td class="text-center">@ip.TotalPacientes</td><td class="text-center">@ip.ControlesEsteMes</td>
+                                <td class="text-center">@if (ip.PacientesConAnemia > 0) { <span class="badge badge-warning">@ip.PacientesConAnemia</span> }</td></tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Alertas</h3></div>
+            <div class="card-body p-0 c-alert-list">
+                @if (!Model.Alertas.Any()) { <div class="text-center text-muted py-3 small">Sin alertas</div> }
+                @foreach (var a in Model.Alertas.Take(12))
+                {
+                    <div class="c-alert-item">
+                        <span class="badge badge-@(a.Badge == "danger" ? "danger" : "warning")">@(a.DiasVencido.HasValue ? $"{a.DiasVencido}d" : "Hoy")</span>
+                        <div style="min-width:0"><div class="name">@a.NombreCompleto</div><div class="meta">@a.Detalle</div></div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function cargarIpressPorMicrored() {
+            const m = document.getElementById('filtroMicro'), s = document.getElementById('filtroIpress');
+            if (!m.value) { s.innerHTML = '<option value="">Todas</option>'; return; }
+            fetch(`/Organizacion/ObtenerIpressPorMicrored?idMicrored=${m.value}`).then(r => r.json()).then(d => {
+                s.innerHTML = '<option value="">Todas</option>';
+                d.forEach(ip => s.innerHTML += `<option value="${ip.idIpress}">${ip.nombre}</option>`);
+            });
+        }
+        document.addEventListener('DOMContentLoaded', () => { if (document.getElementById('filtroMicro')?.value) cargarIpressPorMicrored(); });
+    </script>
+}

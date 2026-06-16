@@ -1,0 +1,11 @@
+{
+  "ConnectionStrings": {
+    "conexion": "Server=tcp:TU-SERVidor.database.windows.net,1433;Initial Catalog=SistemaCredPediatrico;Persist Security Info=False;User ID=sqladmin;Password=TU_PASSWORD;MultipleActiveResultSets=True;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;"
+  },
+  "Email": {
+    "Habilitado": false,
+    "Usuario": "tu-cuenta@gmail.com",
+    "Clave": "app-password-de-16-caracteres",
+    "BaseUrl": "https://cred.ugkum-innova.pe"
+  }
+}

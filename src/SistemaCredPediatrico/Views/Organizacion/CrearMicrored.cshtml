@@ -1,0 +1,41 @@
+@model SistemaCredPediatrico.Models.Domain.Microred
+@{
+    Layout = "_Layout";
+    var red = ViewBag.Red as SistemaCredPediatrico.Models.Domain.Red;
+    ViewData["Title"] = "Nueva Microred";
+    ViewData["Subtitle"] = red != null ? $"Red: {red.Nombre}" : null;
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card card-primary card-outline">
+            <form asp-action="CrearMicrored" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="IdRed" />
+                <div class="card-body">
+                    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+                    <div class="form-group">
+                        <label asp-for="Nombre">Nombre de la Microred</label>
+                        <input asp-for="Nombre" class="form-control" placeholder="Ej: Microred Bagua Centro" />
+                        <span asp-validation-for="Nombre" class="text-danger small"></span>
+                    </div>
+
+                    <div class="alert alert-light border mb-0">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        La microred quedará asociada automáticamente a la red seleccionada.
+                    </div>
+                </div>
+
+                <div class="card-footer d-flex justify-content-between">
+                    <a asp-action="Index" class="btn btn-default">
+                        <i class="fas fa-arrow-left mr-1"></i> Volver
+                    </a>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save mr-1"></i> Guardar Microred
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

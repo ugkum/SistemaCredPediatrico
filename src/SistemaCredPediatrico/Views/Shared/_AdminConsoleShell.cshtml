@@ -1,0 +1,7 @@
+@{
+    var page = ViewBag.AdminConsolePage as string ?? "importacion";
+    var userId = ViewBag.UsuarioId as string ?? "";
+}
+<link rel="stylesheet" href="~/admin-console/bundle.css" asp-append-version="true" />
+<div id="admin-console-root" data-page="@(page)" data-user-id="@userId" class="p-0"></div>
+<script type="module" src="~/admin-console/bundle.js" asp-append-version="true"></script>

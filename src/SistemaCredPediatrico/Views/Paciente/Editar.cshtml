@@ -1,0 +1,26 @@
+@model SistemaCredPediatrico.Models.Domain.Paciente
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Editar Paciente";
+}
+
+<div class="card card-primary card-outline">
+    <form asp-controller="Paciente" asp-action="Editar" method="post">
+        @Html.AntiForgeryToken()
+        <div class="card-body">
+            <partial name="_FormularioPaciente" model="Model" />
+        </div>
+        <div class="card-footer">
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-save mr-1"></i> Guardar cambios
+            </button>
+            <a asp-controller="Paciente" asp-action="Index" class="btn btn-default">
+                <i class="fas fa-times mr-1"></i> Cancelar
+            </a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

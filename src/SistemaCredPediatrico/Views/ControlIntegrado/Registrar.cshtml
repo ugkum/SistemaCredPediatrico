@@ -1,0 +1,858 @@
+@model SistemaCredPediatrico.Models.Domain.ControlIntegrado
+@using SistemaCredPediatrico.Helpers
+@{
+    Layout = "_Layout";
+    var p = Model.Paciente;
+    var vitALab = CoquitoVitaminaCatalog.EtiquetaPresentacion(Model.DosisVitaminaA, Model.EdadMeses)
+        ?? CoquitoVitaminaCatalog.LabEsperadoCoquito(Model.EdadMeses);
+}
+
+<style>
+    .seccion {
+        display: none;
+    }
+
+    .seccion.activa {
+        display: block;
+    }
+
+    .required-badge {
+        font-size: 10px;
+        background: #dc3545;
+        color: white;
+        padding: 2px 6px;
+        border-radius: 10px;
+        vertical-align: middle;
+    }
+
+    .opcional-badge {
+        font-size: 10px;
+        background: #6c757d;
+        color: white;
+        padding: 2px 6px;
+        border-radius: 10px;
+        vertical-align: middle;
+    }
+
+    .resultado-box {
+        background: #f8f9fa;
+        border-radius: 8px;
+        padding: 12px;
+        border: 1px solid #dee2e6;
+        display: none;
+    }
+
+    .resultado-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(150px, 1fr));
+        gap: 0.75rem;
+        margin-top: 1rem;
+    }
+
+    .resultado-item {
+        background: white;
+        border-radius: 0.55rem;
+        border: 1px solid #dee2e6;
+        padding: 0.85rem 0.95rem;
+        min-height: 72px;
+    }
+
+    .resultado-item strong {
+        display: block;
+        font-size: 0.95rem;
+        margin-bottom: 0.35rem;
+    }
+
+    .resultado-item span {
+        font-size: 0.95rem;
+    }
+    
+    /* Estilos minimalistas y profesionales */
+    .card-header.bg-light {
+        background-color: #f8f9fa !important;
+        border-bottom: 1px solid #e9ecef;
+        font-weight: 600;
+        padding: 0.75rem 1.25rem;
+    }
+    
+    .badge-sm {
+        font-size: 0.7rem;
+        padding: 0.25rem 0.5rem;
+    }
+    
+    .gap-2 {
+        gap: 0.5rem;
+    }
+    
+    .form-group {
+        margin-bottom: 1rem;
+    }
+    
+    label {
+        font-weight: 500;
+        font-size: 0.85rem;
+        margin-bottom: 0.25rem;
+        color: #495057;
+    }
+    
+    .form-control, .custom-select {
+        border-radius: 6px;
+        border: 1px solid #ced4da;
+        transition: border-color 0.15s ease-in-out;
+    }
+    
+    .form-control:focus, .custom-select:focus {
+        border-color: #80bdff;
+        box-shadow: 0 0 0 0.2rem rgba(0,123,255,0.15);
+    }
+    
+    .alert {
+        border-radius: 8px;
+        border: none;
+    }
+    
+    .custom-switch .custom-control-label {
+        font-weight: normal;
+    }
+    
+    .btn-primary {
+        background-color: #007bff;
+        border: none;
+        border-radius: 6px;
+        padding: 0.5rem 1.5rem;
+        font-weight: 500;
+    }
+    
+    .btn-secondary {
+        border-radius: 6px;
+        padding: 0.5rem 1.5rem;
+    }
+</style>
+
+<div class="container">
+    <div class="card">
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">
+                <i class="fas fa-clipboard-check mr-2"></i>
+                Control Integrado CRED —
+                @Model.GrupoEdad · Control N°@Model.NumeroControl
+            </h5>
+        </div>
+
+        <form asp-action="Registrar" method="post" id="formControl">
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="IdPaciente" />
+            <input type="hidden" asp-for="NumeroControl" />
+            <input type="hidden" asp-for="GrupoEdad" />
+            <input type="hidden" asp-for="EdadDias" />
+            <input type="hidden" asp-for="EdadMeses" />
+            <input type="hidden" asp-for="RequiereHemoglobina" />
+            <input type="hidden" asp-for="RequiereSuplementacion" />
+            <input type="hidden" asp-for="RequiereVitaminaA" />
+            <input type="hidden" asp-for="TipoSuplemento" />
+            <input type="hidden" asp-for="TipoProtocolo" />
+            <input type="hidden" asp-for="DosisVitaminaA" />
+            <input type="hidden" asp-for="VacunasCorresponden" />
+
+            <div class="card-body">
+
+                @* ── INFO CONTROL ── *@
+                <div class="alert alert-primary">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <div class="font-weight-bold mb-1">
+                                <i class="fas fa-clipboard-check mr-2"></i>
+                                @Model.GrupoEdad — Control N°@Model.NumeroControl
+                            </div>
+                            <small>
+                                <i class="fas fa-user mr-1"></i>
+                                @p?.Nombres @p?.Apellidos &nbsp;|&nbsp;
+                                <i class="fas fa-id-card mr-1"></i>
+                                @(p?.TipoDocumento?.AbrevTipoDoc ?? "Doc."): @p?.Dni &nbsp;|&nbsp;
+                                <i class="fas fa-calendar mr-1"></i>
+                                Edad en este control:
+                                <strong>@Model.EdadMeses mes(es) (@Model.EdadDias días)</strong>
+                            </small>
+                        </div>
+                        <div class="col-md-4 text-right">
+                            @{
+                                var esHistorico = Model.FechaControl < DateTime.Today;
+                            }
+                            @if (esHistorico)
+                            {
+                                <span class="badge badge-warning p-2">
+                                    <i class="fas fa-history mr-1"></i>
+                                    Control histórico
+                                </span>
+                                <div class="text-muted small mt-1">
+                                    Fecha programada:
+                                    @Model.FechaControl.ToString("dd/MM/yyyy")
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="badge badge-success p-2">
+                                    <i class="fas fa-calendar-check mr-1"></i>
+                                    Control de hoy
+                                </span>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                @* ── LO QUE CORRESPONDE HOY (UNIFICADO) ── *@
+                <div class="alert alert-info mb-4">
+                    <strong>
+                        <i class="fas fa-list-check mr-1"></i>
+                        En este control (@Model.EdadMeses meses) corresponde:
+                    </strong>
+                    <div class="mt-2 d-flex flex-wrap gap-2">
+                        <span class="badge badge-primary p-2">
+                            <i class="fas fa-stethoscope mr-1"></i>
+                            Control CRED
+                        </span>
+                        @if (Model.RequiereHemoglobina)
+                        {
+                            <span class="badge badge-danger p-2">
+                                <i class="fas fa-tint mr-1"></i>
+                                Dosaje Hemoglobina
+                            </span>
+                        }
+                        @if (Model.RequiereSuplementacion)
+                        {
+                            <span class="badge badge-warning p-2">
+                                <i class="fas fa-pills mr-1"></i>
+                                @Model.TipoSuplemento (@Model.TipoProtocolo)
+                            </span>
+                        }
+                        @if (Model.RequiereVitaminaA)
+                        {
+                            <span class="badge badge-success p-2">
+                                <i class="fas fa-capsules mr-1"></i>
+                                Vitamina A @vitALab
+                            </span>
+                        }
+                        @if (Model.VacunasCorresponden != null)
+                        {
+                            <span class="badge badge-secondary p-2">
+                                <i class="fas fa-syringe mr-1"></i>
+                                @Model.VacunasCorresponden
+                            </span>
+                        }
+                        @if (!Model.RequiereHemoglobina && !Model.RequiereSuplementacion &&
+                             !Model.RequiereVitaminaA && Model.VacunasCorresponden == null)
+                        {
+                            <span class="text-muted small">
+                                Solo control de crecimiento y desarrollo
+                            </span>
+                        }
+                    </div>
+                </div>
+
+                @* ── 1. ANTROPOMETRÍA ── *@
+                <div class="card mb-4 border-primary">
+                    <div class="card-header bg-light">
+                        <strong>
+                            <i class="fas fa-ruler-combined text-primary mr-1"></i>
+                            1. Medidas Antropométricas
+                            <span class="required-badge">OBLIGATORIO</span>
+                        </strong>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label asp-for="Peso">Peso (kg)</label>
+                                    <input asp-for="Peso" class="form-control" type="number" step="0.01" min="0.5" max="100"
+                                           id="inputPeso" placeholder="Ej: 7.5" oninput="calcularIMC()" />
+                                    <span asp-validation-for="Peso" class="text-danger small"></span>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label asp-for="Talla">Talla (cm)</label>
+                                    <input asp-for="Talla" class="form-control" type="number" step="0.1" min="30" max="200"
+                                           id="inputTalla" placeholder="Ej: 68.5" oninput="calcularIMC()" />
+                                    <span asp-validation-for="Talla" class="text-danger small"></span>
+                                </div>
+                            </div>
+                            @if (Model.EdadMeses < 36)
+                            {
+                                <div class="col-md-3">
+                                    <div class="form-group">
+                                        <label asp-for="PerimetroCefalico">P. Cefálico (cm)</label>
+                                        <input asp-for="PerimetroCefalico" class="form-control" type="number" step="0.1"
+                                               id="inputPerimetroCefalico" placeholder="Ej: 42.0" oninput="calcularIMC()" />
+                                    </div>
+                                </div>
+                            }
+                            @if (Model.EdadMeses >= 60)
+                            {
+                                <div class="col-md-3">
+                                    <div class="form-group">
+                                        <label asp-for="PerimetroAbdominal">P. Abdominal (cm)</label>
+                                        <input asp-for="PerimetroAbdominal" class="form-control" type="number" step="0.1"
+                                               placeholder="Ej: 55.0" />
+                                    </div>
+                                </div>
+                            }
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label asp-for="FechaControl">Fecha Control</label>
+                                    <input asp-for="FechaControl" class="form-control" type="date" />
+                                </div>
+                            </div>
+                        </div>
+
+                        @* Resultado IMC y evaluación antropométrica *@
+                        <div class="resultado-box" id="boxIMC">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <div class="text-muted small">IMC calculado</div>
+                                    <div class="h4 font-weight-bold text-primary" id="lblIMC">—</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="text-muted small">Diagnóstico nutricional</div>
+                                    <div id="lblDxNutricional" class="mt-1">—</div>
+                                </div>
+                            </div>
+
+                            <div class="resultado-list">
+                                <div class="resultado-item">
+                                    <strong>Peso para la edad</strong>
+                                    <span id="lblPesoEdad">—</span>
+                                </div>
+                                <div class="resultado-item">
+                                    <strong>Talla para la edad</strong>
+                                    <span id="lblTallaEdad">—</span>
+                                </div>
+                                <div class="resultado-item">
+                                    <strong>Peso para la talla</strong>
+                                    <span id="lblPesoTalla">—</span>
+                                </div>
+                                <div class="resultado-item" id="itemPerimetroEdad" style="display:none">
+                                    <strong>Perímetro cefálico para la edad</strong>
+                                    <span id="lblPerimetroEdad">—</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @* ── 2. HEMOGLOBINA ── *@
+                @if (Model.RequiereHemoglobina)
+                {
+                    <div class="card mb-4 border-danger">
+                        <div class="card-header bg-light">
+                            <strong>
+                                <i class="fas fa-tint text-danger mr-1"></i>
+                                2. Dosaje de Hemoglobina
+                                <span class="required-badge">CORRESPONDE HOY</span>
+                            </strong>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <div class="form-group">
+                                        <label asp-for="Hemoglobina">Hemoglobina (g/dL)</label>
+                                        <input asp-for="Hemoglobina" class="form-control" type="number" step="0.1" min="1" max="25"
+                                               id="inputHb" placeholder="Ej: 10.5" oninput="calcularHb()" />
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="form-group">
+                                        <label asp-for="AltitudMsnm">Altitud (msnm)</label>
+                                        <input asp-for="AltitudMsnm" class="form-control" type="number" min="0" max="5000"
+                                               id="inputAltitud" oninput="calcularHb()" />
+                                        <small class="text-muted">
+                                            Lima=154 · Cusco=3399 · Puno=3827
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+
+                            @* Resultado Hb *@
+                            <div class="resultado-box" id="boxHb">
+                                <div class="row">
+                                    <div class="col-md-4">
+                                        <div class="text-muted small">Hb Ajustada</div>
+                                        <div class="h4 font-weight-bold text-danger" id="lblHbAjustada">—</div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="text-muted small">Diagnóstico</div>
+                                        <div id="lblDxAnemia" class="mt-1">—</div>
+                                    </div>
+                                    <div class="col-md-4" id="boxTratamiento" style="display:none">
+                                        <div class="alert alert-danger mb-0 py-2">
+                                            <i class="fas fa-exclamation-triangle mr-1"></i>
+                                            <strong id="lblTratamiento"></strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <input type="hidden" asp-for="Hemoglobina" />
+                    <input type="hidden" asp-for="AltitudMsnm" />
+                }
+
+                @* ── 3. SUPLEMENTACIÓN ── *@
+                @if (Model.RequiereSuplementacion)
+                {
+                    <div class="card mb-4 border-warning">
+                        <div class="card-header bg-light">
+                            <strong>
+                                <i class="fas fa-pills text-warning mr-1"></i>
+                                3. Suplementación con Hierro
+                                <span class="required-badge">CORRESPONDE HOY</span>
+                            </strong>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <div class="form-group">
+                                        <label>Tipo de suplemento</label>
+                                        <input class="form-control" readonly value="@Model.TipoSuplemento" />
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="form-group">
+                                        <label asp-for="NumeroSuplemento">N° Suplemento</label>
+                                        <input asp-for="NumeroSuplemento" class="form-control" type="number" min="1" max="12"
+                                               placeholder="Ej: 1" />
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="form-group">
+                                        <label>Dosis (se calcula al ingresar peso)</label>
+                                        <input class="form-control" readonly id="lblDosis" placeholder="Ingrese peso primero" />
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <div class="form-group">
+                                        <div class="custom-control custom-switch mt-4 pt-2">
+                                            <input asp-for="SuplementoEntregado" type="checkbox" class="custom-control-input"
+                                                   id="SuplementoEntregado">
+                                            <label class="custom-control-label" for="SuplementoEntregado">
+                                                ¿Entregado?
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <input type="hidden" asp-for="SuplementoEntregado" value="false" />
+                }
+
+                @* ── 4. VITAMINA A ── *@
+                @if (Model.RequiereVitaminaA)
+                {
+                    <div class="card mb-4 border-success">
+                        <div class="card-header bg-light">
+                            <strong>
+                                <i class="fas fa-capsules text-success mr-1"></i>
+                                4. Vitamina A — @vitALab
+                                <span class="required-badge">CORRESPONDE HOY</span>
+                            </strong>
+                        </div>
+                        <div class="card-body">
+                            <div class="custom-control custom-switch">
+                                <input asp-for="VitaminaAEntregada" type="checkbox" class="custom-control-input"
+                                       id="VitaminaAEntregada">
+                                <label class="custom-control-label" for="VitaminaAEntregada">
+                                    ¿Vitamina A entregada (@vitALab)?
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <input type="hidden" asp-for="VitaminaAEntregada" value="false" />
+                }
+
+                @* ── 5. VACUNAS ── *@
+                @if (Model.VacunasCorresponden != null)
+                {
+                    <div class="card mb-4 border-secondary">
+                        <div class="card-header bg-light">
+                            <strong>
+                                <i class="fas fa-syringe text-secondary mr-1"></i>
+                                5. Vacunación
+                                <span class="opcional-badge">VERIFICAR</span>
+                            </strong>
+                        </div>
+                        <div class="card-body">
+                            <div class="alert alert-light mb-3 py-2">
+                                <i class="fas fa-info-circle mr-1"></i>
+                                Vacunas que corresponden:
+                                <strong>@Model.VacunasCorresponden</strong>
+                            </div>
+                            <div class="custom-control custom-switch">
+                                <input asp-for="VacunasVerificadas" type="checkbox" class="custom-control-input"
+                                       id="VacunasVerificadas">
+                                <label class="custom-control-label" for="VacunasVerificadas">
+                                    ¿Vacunas verificadas/aplicadas?
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                @* ── 6. DESARROLLO ── *@
+                <div class="card mb-4 border-info">
+                    <div class="card-header bg-light">
+                        <strong>
+                            <i class="fas fa-brain text-info mr-1"></i>
+                            6. Vigilancia del Desarrollo
+                            <span class="opcional-badge">REGISTRAR</span>
+                        </strong>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label asp-for="ResultadoVigilanciaDesarrollo">
+                                        Vigilancia (Huanca Test)
+                                    </label>
+                                    <select asp-for="ResultadoVigilanciaDesarrollo" class="custom-select">
+                                        <option value="">-- Seleccionar --</option>
+                                        <option value="Normal">Normal</option>
+                                        <option value="Hallazgo 1 hito">Hallazgo — 1 hito</option>
+                                        <option value="Hallazgo 2+ hitos">Hallazgo — 2+ hitos</option>
+                                        <option value="No aplica">No aplica por edad</option>
+                                    </select>
+                                </div>
+                            </div>
+                            @if (Model.EdadMeses is 1 or 6 or 9 or 18 or 30 or 42 or 60)
+                            {
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label asp-for="ResultadoTamizajeEDI">
+                                            Tamizaje EDI
+                                            <span class="badge badge-info badge-sm">Corresponde hoy</span>
+                                        </label>
+                                        <select asp-for="ResultadoTamizajeEDI" class="custom-select" id="selectEDI"
+                                                onchange="alertaEDI(this.value)">
+                                            <option value="">-- Seleccionar --</option>
+                                            <option value="Verde">🟢 Verde — Normal</option>
+                                            <option value="Amarillo">🟡 Amarillo — Rezago</option>
+                                            <option value="Rojo">🔴 Rojo — Riesgo retraso</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        @* Alerta EDI *@
+                        <div id="alertaEDI" style="display:none" class="mb-3"></div>
+
+                        <div class="custom-control custom-switch mt-2">
+                            <input asp-for="RequiereATD" type="checkbox" class="custom-control-input"
+                                   id="RequiereATD">
+                            <label class="custom-control-label" for="RequiereATD">
+                                ¿Requiere sesiones de ATD?
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                @* ── 7. OBSERVACIONES ── *@
+                <div class="card mb-4">
+                    <div class="card-header bg-light">
+                        <strong>
+                            <i class="fas fa-comment-medical mr-1"></i>
+                            7. Observaciones y Recomendaciones
+                        </strong>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label asp-for="Observaciones">Observaciones clínicas</label>
+                                    <textarea asp-for="Observaciones" class="form-control" rows="2"
+                                              placeholder="Observaciones del control..."></textarea>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label asp-for="Recomendaciones">Recomendaciones</label>
+                                    <textarea asp-for="Recomendaciones" class="form-control" rows="2"
+                                              placeholder="Recomendaciones a la madre/cuidador..."></textarea>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label asp-for="FechaProximoControl">Próximo Control</label>
+                                    <input asp-for="FechaProximoControl" class="form-control" type="date" />
+                                    <small class="text-muted">
+                                        Calculado: @Model.FechaProximoControl?.ToString("dd/MM/yyyy")
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>@* fin card-body *@
+
+            <div class="card-footer d-flex justify-content-between">
+                <a asp-action="Ficha" asp-route-idPaciente="@Model.IdPaciente" class="btn btn-secondary">
+                    <i class="fas fa-times mr-1"></i> Cancelar
+                </a>
+                <button type="submit" class="btn btn-primary btn-lg">
+                    <i class="fas fa-save mr-1"></i>
+                    Registrar Control Completo
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        const edadMeses = @Model.EdadMeses;
+        const sexoPaciente = "@(Model.Paciente?.Sexo ?? "")";
+        const esPrematuro = @(Model.Paciente?.Prematuro.ToString().ToLower() ?? "false");
+        const tipoProtocolo = "@Model.TipoProtocolo";
+
+        // ── Calcular IMC en tiempo real ──────────────────────
+        function pesoParaEdadEsperado(edadMeses) {
+            if (edadMeses < 12) return 3.0 + 0.5 * edadMeses;
+            if (edadMeses < 24) return 9.0 + 0.3 * (edadMeses - 12);
+            if (edadMeses < 60) return 12.0 + 0.2 * (edadMeses - 24);
+            return 15.0 + 0.15 * (edadMeses - 60);
+        }
+
+        function tallaParaEdadEsperado(edadMeses) {
+            if (edadMeses < 12) return 44.0 + 2.5 * edadMeses;
+            if (edadMeses < 24) return 74.0 + 1.1 * (edadMeses - 12);
+            if (edadMeses < 60) return 86.0 + 0.65 * (edadMeses - 24);
+            return 108.0 + 0.5 * (edadMeses - 60);
+        }
+
+        function perimetroParaEdadEsperado(edadMeses) {
+            if (edadMeses < 12) return 34.0 + 0.5 * edadMeses;
+            return 40.0 + 0.16 * Math.min(edadMeses - 12, 24);
+        }
+
+        function clasificarRelacion(actual, esperado) {
+            const ratio = actual / esperado;
+            if (ratio < 0.85) return { texto: 'BAJO', color: 'danger' };
+            if (ratio < 0.95) return { texto: 'LIMÍTROFE', color: 'warning' };
+            if (ratio <= 1.10) return { texto: 'NORMAL', color: 'success' };
+            if (ratio <= 1.20) return { texto: 'ALTO', color: 'warning' };
+            return { texto: 'MUY ALTO', color: 'danger' };
+        }
+
+        function referenciaPesoEdad(meses, sexo) {
+            let mediana;
+            if (meses < 12) mediana = 3.2 + 0.48 * meses;
+            else if (meses < 24) mediana = 8.9 + 0.28 * (meses - 12);
+            else if (meses < 60) mediana = 12.2 + 0.18 * (meses - 24);
+            else mediana = 18.3 + 0.24 * (meses - 60);
+            if (sexo === 'M') mediana *= 1.03;
+            if (sexo === 'F') mediana *= 0.97;
+            return { mediana, de: Math.max(0.45, mediana * 0.12) };
+        }
+
+        function referenciaTallaEdad(meses, sexo) {
+            let mediana;
+            if (meses < 12) mediana = 49.5 + 2.05 * meses;
+            else if (meses < 24) mediana = 74.0 + 1.00 * (meses - 12);
+            else if (meses < 60) mediana = 86.4 + 0.72 * (meses - 24);
+            else mediana = 109.0 + 0.50 * (meses - 60);
+            if (sexo === 'M') mediana *= 1.01;
+            if (sexo === 'F') mediana *= 0.99;
+            return { mediana, de: Math.max(1.8, mediana * 0.035) };
+        }
+
+        function referenciaPesoTalla(tallaCm, sexo) {
+            const tallaM = tallaCm / 100;
+            let mediana = 16.0 * tallaM * tallaM;
+            if (sexo === 'M') mediana *= 1.02;
+            if (sexo === 'F') mediana *= 0.98;
+            return { mediana, de: Math.max(0.35, mediana * 0.10) };
+        }
+
+        function referenciaPerimetroEdad(meses, sexo) {
+            let mediana;
+            if (meses < 12) mediana = 34.5 + 1.05 * meses;
+            else mediana = 46.8 + 0.18 * Math.min(meses - 12, 24);
+            if (sexo === 'M') mediana *= 1.01;
+            if (sexo === 'F') mediana *= 0.99;
+            return { mediana, de: 1.4 };
+        }
+
+        function zscore(valor, ref) {
+            return (valor - ref.mediana) / ref.de;
+        }
+
+        function clasificarPesoEdadZ(z) {
+            if (z > 2) return { texto: 'SOBREPESO', color: 'warning' };
+            if (z >= -2) return { texto: 'NORMAL', color: 'success' };
+            if (z >= -3) return { texto: 'BAJO PESO', color: 'warning' };
+            return { texto: 'BAJO PESO SEVERO', color: 'danger' };
+        }
+
+        function clasificarTallaEdadZ(z) {
+            if (z > 2) return { texto: 'ALTO', color: 'info' };
+            if (z >= -2) return { texto: 'NORMAL', color: 'success' };
+            if (z >= -3) return { texto: 'TALLA BAJA', color: 'warning' };
+            return { texto: 'TALLA BAJA SEVERA', color: 'danger' };
+        }
+
+        function clasificarPesoTallaZ(z) {
+            if (z > 3) return { texto: 'OBESIDAD', color: 'danger' };
+            if (z > 2) return { texto: 'SOBREPESO', color: 'warning' };
+            if (z >= -2) return { texto: 'NORMAL', color: 'success' };
+            if (z >= -3) return { texto: 'BAJO PESO / EMACIADO', color: 'warning' };
+            return { texto: 'BAJO PESO SEVERO / EMACIADO SEVERO', color: 'danger' };
+        }
+
+        function clasificarPerimetroEdadZ(z) {
+            if (z > 2) return { texto: 'RIESGO MACROCEFALIA', color: 'warning' };
+            if (z >= -2) return { texto: 'NORMAL', color: 'success' };
+            return { texto: 'RIESGO MICROCEFALIA', color: 'warning' };
+        }
+
+        function calcularIMC() {
+            const peso = parseFloat(document.getElementById('inputPeso')?.value);
+            const talla = parseFloat(document.getElementById('inputTalla')?.value);
+            if (!peso || !talla || talla <= 0) return;
+
+            const tallaM = talla / 100;
+            const imc = (peso / (tallaM * tallaM)).toFixed(2);
+
+            // Calcular dosis suplemento
+            const mgKg = tipoProtocolo === 'TRATAMIENTO' ? 3 :
+                tipoProtocolo === 'PREMATURO' ? 2 : 2;
+            const dosis = (mgKg * peso).toFixed(1);
+            const lblDosis = document.getElementById('lblDosis');
+            if (lblDosis) lblDosis.value = `${dosis} mg (${mgKg}mg/kg × ${peso}kg)`;
+
+            // Diagnóstico nutricional aproximado
+            let dx = "", color = "secondary";
+            if (edadMeses < 60) {
+                if (imc > 18) { dx = "Obesidad"; color = "danger"; }
+                else if (imc > 17) { dx = "Sobrepeso"; color = "warning"; }
+                else if (imc > 14) { dx = "Normal"; color = "success"; }
+                else if (imc > 12) { dx = "Bajo peso"; color = "warning"; }
+                else { dx = "Bajo peso severo"; color = "danger"; }
+            } else {
+                if (imc > 25) { dx = "Obesidad"; color = "danger"; }
+                else if (imc > 22) { dx = "Sobrepeso"; color = "warning"; }
+                else if (imc > 14) { dx = "Normal"; color = "success"; }
+                else { dx = "Delgadez"; color = "warning"; }
+            }
+
+            // Evaluaciones de edad y talla
+            const pesoEdadEsperado = pesoParaEdadEsperado(edadMeses);
+            const clasifPesoEdad = clasificarRelacion(peso, pesoEdadEsperado);
+            document.getElementById('lblPesoEdad').innerHTML =
+                `<span class="badge badge-${clasifPesoEdad.color} p-2">${clasifPesoEdad.texto}</span> ` +
+                `${peso.toFixed(2)} kg / ${pesoEdadEsperado.toFixed(1)} kg`;
+
+            const tallaEdadEsperado = tallaParaEdadEsperado(edadMeses);
+            const clasifTallaEdad = clasificarRelacion(talla, tallaEdadEsperado);
+            document.getElementById('lblTallaEdad').innerHTML =
+                `<span class="badge badge-${clasifTallaEdad.color} p-2">${clasifTallaEdad.texto}</span> ` +
+                `${talla.toFixed(1)} cm / ${tallaEdadEsperado.toFixed(1)} cm`;
+
+            const pesoTallaEsperado = Math.max(1, 16.5 * tallaM * tallaM);
+            const clasifPesoTalla = clasificarRelacion(peso, pesoTallaEsperado);
+            document.getElementById('lblPesoTalla').innerHTML =
+                `<span class="badge badge-${clasifPesoTalla.color} p-2">${clasifPesoTalla.texto}</span> ` +
+                `${peso.toFixed(2)} kg / ${pesoTallaEsperado.toFixed(1)} kg`;
+
+            const inputPerimetro = parseFloat(document.getElementById('inputPerimetroCefalico')?.value);
+            if (!isNaN(inputPerimetro) && edadMeses < 36) {
+                const perimetroEdadEsperado = perimetroParaEdadEsperado(edadMeses);
+                const clasifPerimetro = clasificarRelacion(inputPerimetro, perimetroEdadEsperado);
+                document.getElementById('lblPerimetroEdad').innerHTML =
+                    `<span class="badge badge-${clasifPerimetro.color} p-2">${clasifPerimetro.texto}</span> ` +
+                    `${inputPerimetro.toFixed(1)} cm / ${perimetroEdadEsperado.toFixed(1)} cm`;
+                document.getElementById('itemPerimetroEdad').style.display = 'block';
+            } else {
+                document.getElementById('itemPerimetroEdad').style.display = 'none';
+            }
+
+            document.getElementById('lblIMC').textContent = imc + " kg/m²";
+            document.getElementById('lblDxNutricional').innerHTML =
+                `<span class="badge badge-${color} p-2">${dx}</span>`;
+            document.getElementById('boxIMC').style.display = 'block';
+        }
+
+        // ── Calcular Hb ajustada en tiempo real ──────────────
+        function calcularHb() {
+            const hb = parseFloat(document.getElementById('inputHb')?.value);
+            const altitud = parseFloat(document.getElementById('inputAltitud')?.value) || 0;
+            if (!hb) return;
+
+            // Fórmula Dirren/MINSA
+            const a = altitud / 1000;
+            const factor = altitud < 1000 ? 0 : (-0.032 * a + 0.022 * a * a);
+            const hbAj = Math.max(0, hb - factor).toFixed(1);
+
+            // Diagnóstico según edad y sexo
+            let umbral = 11.0;
+            if (edadMeses >= 6 && edadMeses <= 59) umbral = 11.0;
+            else if (edadMeses >= 60 && edadMeses <= 131) umbral = 11.5;
+            else if (edadMeses >= 132) umbral = 12.0;
+
+            let dx = "", sev = "", color = "", tratamiento = "";
+            if (hbAj >= umbral) { dx = "Sin anemia"; sev = "Normal"; color = "success"; }
+            else if (hbAj >= umbral - 2.0) {
+                dx = "Anemia leve"; sev = "Leve"; color = "warning";
+                tratamiento = "Suplementación con hierro oral. Control en 3 meses.";
+            }
+            else if (hbAj >= 7.0) {
+                dx = "Anemia moderada"; sev = "Moderada"; color = "warning";
+                tratamiento = "Suplementación intensiva. Referir a médico. Control en 1 mes.";
+            }
+            else {
+                dx = "Anemia severa"; sev = "Severa"; color = "danger";
+                tratamiento = "⚠ REFERENCIA URGENTE al médico. Evaluación hospitalaria inmediata.";
+            }
+
+            document.getElementById('lblHbAjustada').textContent = hbAj + " g/dL";
+            document.getElementById('lblDxAnemia').innerHTML =
+                `<span class="badge badge-${color} p-2">${dx}</span>`;
+            document.getElementById('boxHb').style.display = 'block';
+
+            const boxTrat = document.getElementById('boxTratamiento');
+            if (tratamiento) {
+                document.getElementById('lblTratamiento').textContent = tratamiento;
+                boxTrat.style.display = 'block';
+            } else {
+                boxTrat.style.display = 'none';
+            }
+        }
+
+        // ── Alerta EDI ────────────────────────────────────────
+        function alertaEDI(valor) {
+            const box = document.getElementById('alertaEDI');
+            const msgs = {
+                'Amarillo': { cls: 'warning', txt: 'Rezago en desarrollo: programar sesiones semanales de ATD. Repetir EDI en próximo control.' },
+                'Rojo': { cls: 'danger', txt: '⚠ Riesgo de retraso: interconsulta inmediata con médico o psicólogo. Programar ATD semanal.' },
+            };
+            if (msgs[valor]) {
+                box.innerHTML = `<div class="alert alert-${msgs[valor].cls} mb-0">
+                    <i class="fas fa-exclamation-triangle mr-1"></i>${msgs[valor].txt}</div>`;
+                box.style.display = 'block';
+                document.getElementById('RequiereATD').checked =
+                    (valor === 'Amarillo' || valor === 'Rojo');
+            } else {
+                box.style.display = 'none';
+            }
+        }
+    </script>
+}

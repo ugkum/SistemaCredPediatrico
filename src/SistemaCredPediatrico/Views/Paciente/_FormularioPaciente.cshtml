@@ -1,0 +1,139 @@
+@model SistemaCredPediatrico.Models.Domain.Paciente
+@{
+    var esEdicion = Model.IdPaciente > 0;
+    var sinDocumentoId = SistemaCredPediatrico.Models.Domain.TipoDocumento.IdSinDocumento;
+}
+
+<div class="form-section">
+    <div class="form-section-title">Identificación</div>
+    <div class="row">
+        @if (esEdicion)
+        {
+            <div class="col-md-2 col-6">
+                <div class="form-group mb-2">
+                    <label asp-for="IdPaciente">ID</label>
+                    <input asp-for="IdPaciente" class="form-control form-control-sm" readonly>
+                </div>
+            </div>
+        }
+        <div class="col-md-3 col-6">
+            <div class="form-group mb-2">
+                <label asp-for="IdTipoDocumento">Tipo documento</label>
+                <select asp-for="IdTipoDocumento" class="form-control form-control-sm" asp-items="ViewBag.TiposDocumento" id="IdTipoDocumento"></select>
+                <span asp-validation-for="IdTipoDocumento" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="form-group mb-2">
+                <label asp-for="Dni" id="lblNumeroDocumento">N° documento</label>
+                <input asp-for="Dni" class="form-control form-control-sm" id="Dni" placeholder="12345678" maxlength="20">
+                <small class="text-muted" id="hintDocumento"></small>
+                <span asp-validation-for="Dni" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="form-group mb-2">
+                <label asp-for="HistoriClinica">Historia clínica</label>
+                <input asp-for="HistoriClinica" class="form-control form-control-sm" placeholder="HC-0000">
+                <span asp-validation-for="HistoriClinica" class="text-danger"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="form-section">
+    <div class="form-section-title">Datos del niño</div>
+    <div class="row">
+        <div class="col-md-4 col-6">
+            <div class="form-group mb-2">
+                <label asp-for="Nombres">Nombres</label>
+                <input asp-for="Nombres" class="form-control form-control-sm" placeholder="Juan Carlos">
+                <span asp-validation-for="Nombres" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="col-md-4 col-6">
+            <div class="form-group mb-2">
+                <label asp-for="Apellidos">Apellidos</label>
+                <input asp-for="Apellidos" class="form-control form-control-sm" placeholder="Pérez Gómez">
+                <span asp-validation-for="Apellidos" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="col-md-2 col-4">
+            <div class="form-group mb-2">
+                <label asp-for="FechaNacimiento">F. nacimiento</label>
+                <input asp-for="FechaNacimiento" class="form-control form-control-sm" type="date">
+                <span asp-validation-for="FechaNacimiento" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="col-md-2 col-4">
+            <div class="form-group mb-2">
+                <label asp-for="Sexo">Sexo</label>
+                <select asp-for="Sexo" class="form-control form-control-sm">
+                    <option value="M">Masculino</option>
+                    <option value="F">Femenino</option>
+                </select>
+                <span asp-validation-for="Sexo" class="text-danger"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="form-section border-bottom-0 mb-0">
+    <div class="form-section-title">Perinatal</div>
+    <div class="row align-items-end">
+        <div class="col-md-2 col-4">
+            <div class="form-group mb-2">
+                <label asp-for="SemanaGestacion">Sem. gestación</label>
+                <input asp-for="SemanaGestacion" class="form-control form-control-sm" type="number" min="23" max="42" placeholder="38">
+            </div>
+        </div>
+        <div class="col-md-2 col-4">
+            <div class="form-group mb-2">
+                <label asp-for="FechaRegistro">F. registro</label>
+                <input asp-for="FechaRegistro" class="form-control form-control-sm" type="date" readonly>
+            </div>
+        </div>
+        <div class="col-md-3 col-4">
+            <div class="form-group mb-2">
+                <div class="custom-control custom-switch">
+                    <input asp-for="Prematuro" class="custom-control-input" type="checkbox" id="Prematuro">
+                    <label class="custom-control-label" for="Prematuro">Prematuro</label>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const sinDocumentoId = @sinDocumentoId;
+        const tipoSelect = document.getElementById('IdTipoDocumento');
+        const dniInput = document.getElementById('Dni');
+        const lbl = document.getElementById('lblNumeroDocumento');
+        const hint = document.getElementById('hintDocumento');
+        const placeholders = {
+            1: { label: 'DNI', placeholder: '12345678', hint: '8 dígitos' },
+            2: { label: 'C. extranjería', placeholder: 'E001234567', hint: '9-12 alfanum.' },
+            3: { label: 'Pasaporte', placeholder: 'AB1234567', hint: '5-20 caracteres' },
+            4: { label: 'Doc. extranjero', placeholder: 'DOC12345', hint: '5-20 caracteres' },
+            5: { label: 'Sin documento', placeholder: 'Auto', hint: 'Código al guardar' },
+            6: { label: 'CNV', placeholder: '1234567890', hint: '8-12 dígitos' }
+        };
+        function actualizarCampoDocumento() {
+            const tipo = parseInt(tipoSelect.value);
+            const cfg = placeholders[tipo] || placeholders[1];
+            lbl.textContent = cfg.label;
+            hint.textContent = cfg.hint;
+            if (tipo === sinDocumentoId) {
+                dniInput.value = '';
+                dniInput.readOnly = true;
+                dniInput.placeholder = cfg.placeholder;
+            } else {
+                dniInput.readOnly = false;
+                dniInput.placeholder = cfg.placeholder;
+            }
+        }
+        tipoSelect.addEventListener('change', actualizarCampoDocumento);
+        actualizarCampoDocumento();
+    })();
+</script>

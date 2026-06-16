@@ -1,0 +1,9 @@
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Editar usuario";
+    ViewBag.CompactPage = true;
+    ViewBag.AdminConsolePage = "usuarios-editar";
+    ViewBag.UsuarioId = Context.Request.Query["id"].ToString();
+}
+
+<partial name="_AdminConsoleShell" />
