@@ -634,7 +634,6 @@ public class EstadisticaService : IEstadisticaService
             },
             Acciones =
             [
-                new() { Label = "Indicadores HIS", Url = "/Importacion/Dashboard", Tono = "ghost" },
                 new() { Label = "Calidad datos", Url = "/CalidadDatos", Tono = "ghost" }
             ]
         };

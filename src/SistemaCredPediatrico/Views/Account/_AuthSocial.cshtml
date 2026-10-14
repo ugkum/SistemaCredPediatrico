@@ -1,0 +1,34 @@
+@* Botón Google + separador — siempre visible en login/registro *@
+@{
+    var googleOk = ViewBag.GoogleLoginEnabled == true;
+    var returnUrl = ViewBag.ReturnUrl as string ?? "";
+}
+
+<div class="login-split__social-block">
+    @if (googleOk)
+    {
+        <form asp-controller="Account" asp-action="ExternalLogin" asp-route-returnUrl="@returnUrl" method="post" class="login-split__google-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="provider" value="Google" />
+            <button type="submit" class="login-split__btn-google">
+                <partial name="_GoogleIcon" />
+                Continuar con Google
+            </button>
+        </form>
+        <p class="login-split__social-hint">Use su cuenta Gmail corporativa o personal</p>
+    }
+    else
+    {
+        <button type="button" class="login-split__btn-google login-split__btn-google--soon" disabled aria-disabled="true">
+            <partial name="_GoogleIcon" />
+            Continuar con Google
+        </button>
+        <p class="login-split__social-hint login-split__social-hint--warn">
+            <i class="fas fa-cog"></i> Gmail: active Client ID en configuración del servidor
+        </p>
+    }
+</div>
+
+<div class="login-split__divider login-split__divider--or">
+    <span>o con correo electrónico</span>
+</div>

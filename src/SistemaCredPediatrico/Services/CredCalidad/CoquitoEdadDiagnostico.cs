@@ -14,7 +14,8 @@ public static class CoquitoEdadDiagnostico
 
     private static readonly string[] DxGestante =
     {
-        "Z34", "Z34.0", "Z34.8", "Z34.9", "Z35", "Z321", "99209", "99209.01", "99209.02",
+        "Z34", "Z34.0", "Z34.8", "Z34.9", "Z35", "Z35.91", "Z35.92", "Z35.93",
+        "Z3591", "Z3592", "Z3593", "Z321", "99209", "99209.01", "99209.02",
         "O09", "O09.9", "O20", "O20.9", "O26", "O26.9", "Z33", "Z33.1"
     };
 
@@ -23,16 +24,69 @@ public static class CoquitoEdadDiagnostico
         "99213", "99213.01", "99214", "99214.01", "99215", "99385", "99386", "99387"
     };
 
-    public static int EdadMeses(CalidadFila f) => f.TipoEdad switch
+    /// <summary>
+    /// Edad en meses para auditoría CRED — prioriza HIS (Tipo_Edad + Edad_Reg + desglose A/M/D).
+    /// COQUITO califica por lo registrado en la ficha, no por recálculo de FNAC.
+    /// </summary>
+    public static int EdadMeses(CalidadFila f)
     {
-        "A" => f.EdadReg * 12,
-        "D" => Math.Max(0, f.EdadReg / 30),
-        _ => f.EdadReg
-    };
+        if (EdadMesesDesdeHis(f) is { } mesesHis)
+            return mesesHis;
+
+        if (f.FechaNacimiento.Year > 1900)
+            return CredGrupoEdadHelper.CalcularEdadMeses(f.FechaNacimiento, f.FechaAtencion);
+
+        return (f.TipoEdad ?? "M").Trim().ToUpperInvariant() switch
+        {
+            "A" => f.EdadReg * 12,
+            "D" => 0,
+            _ => f.EdadReg
+        };
+    }
+
+    /// <summary>Días de vida cuando Tipo_Edad = D (RN).</summary>
+    public static int EdadDias(CalidadFila f)
+    {
+        if ((f.TipoEdad ?? "M").Trim().Equals("D", StringComparison.OrdinalIgnoreCase))
+            return f.EdadReg;
+
+        return HisCredMapper.CalcularEdadDias(
+            f.EdadAnio, f.EdadMes, f.EdadDia, f.TipoEdad ?? "M", f.EdadReg);
+    }
+
+    private static int? EdadMesesDesdeHis(CalidadFila f)
+    {
+        var tipo = (f.TipoEdad ?? "M").Trim().ToUpperInvariant();
+        return tipo switch
+        {
+            "D" => null,
+            "A" when f.EdadAnio > 0 || f.EdadMes > 0 => f.EdadAnio * 12 + f.EdadMes,
+            "A" when f.EdadReg > 0 => f.EdadReg * 12,
+            "M" when f.EdadReg > 0 => f.EdadReg,
+            _ when f.EdadAnio > 0 || f.EdadMes > 0 => f.EdadAnio * 12 + f.EdadMes,
+            _ => null
+        };
+    }
 
     public static bool EsNinoCred(CalidadFila f) =>
         EdadMeses(f) <= MaxMesesPediatria &&
         !string.Equals(f.CondicionGestante, "GESTANTE", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Incluir en auditoría CRED pediátrica (prioriza fecha de nacimiento del padrón).</summary>
+    public static bool EsPacientePediatricoAuditable(
+        DateTime? fechaNacimiento, DateTime fechaAtencion, int edadReg, string? tipoEdad, string? condicionGestante)
+    {
+        if (string.Equals(condicionGestante, "GESTANTE", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (fechaNacimiento.HasValue && fechaNacimiento.Value.Year > 1900)
+        {
+            var meses = CredGrupoEdadHelper.CalcularEdadMeses(fechaNacimiento.Value, fechaAtencion);
+            return meses <= MaxMesesPediatria;
+        }
+
+        return EsNinoCred(new CalidadFila { EdadReg = edadReg, TipoEdad = tipoEdad ?? "M" });
+    }
 
     public static bool EsRecienNacido(CalidadFila f) =>
         f.TipoEdad == "D" || (f.TipoEdad == "M" && f.EdadReg == 0);
@@ -125,42 +179,41 @@ public static class CoquitoEdadDiagnostico
             return false;
         }
 
-        if (CalidadCodigos.DxEq(f.Dx, "99381") && f.TipoEdad == "M")
+        if (CalidadCodigos.DxEq(f.Dx, "99381"))
         {
-            if (CoquitoVisitaCredCatalog.EsMesSoloSuplementacion(f.EdadReg))
+            var mesesCred = EdadMeses(f);
+            if (mesesCred is >= 1 and <= 11)
             {
-                motivo = $"CONTROL 99381 en {f.EdadReg}M — COQUITO no programa control CRED este mes";
-                esperado = CoquitoVisitaCredCatalog.DescripcionVisitaMes(f.EdadReg)
-                    ?? "Visita solo suplementación (COQUITO)";
-                return false;
-            }
-
-            if (f.EdadReg is >= 1 and <= 7)
-            {
-                if (!int.TryParse(f.Lab, out var labM) || labM != f.EdadReg)
+                if (CoquitoVisitaCredCatalog.EsMesSoloSuplementacion(mesesCred))
                 {
-                    motivo = $"CONTROL CRED {f.EdadReg}M — LAB {f.Lab ?? "vacío"} no coincide con mes de control";
-                    esperado = $"LAB = {f.EdadReg} (mes del control, COQUITO <1 año)";
+                    motivo = $"CONTROL 99381 en {mesesCred}M — COQUITO no programa control CRED este mes";
+                    esperado = CoquitoVisitaCredCatalog.DescripcionVisitaMes(mesesCred)
+                        ?? "Visita solo suplementación (COQUITO)";
+                    return false;
+                }
+
+                var labEsp = CoquitoCredMenor1AnoCatalog.LabControlPorMes(mesesCred);
+                if (!CoquitoCredMenor1AnoCatalog.LabCoincide(f.Lab, labEsp))
+                {
+                    motivo = $"CONTROL CRED {mesesCred}M — LAB {f.Lab ?? "vacío"} incorrecto (esperado LAB {labEsp})";
+                    esperado = $"99381 LAB {labEsp} — control nº {labEsp} (COQUITO <1 año)";
                     return false;
                 }
             }
         }
 
-        if (CalidadCodigos.DxEq(f.Dx, "99382"))
+        if (CalidadCodigos.DxEq(f.Dx, "99382") || CalidadCodigos.DxEq(f.Dx, "99211"))
         {
             var meses = EdadMeses(f);
-            var labEsperado = meses switch
+            if (meses is >= 12 and <= 59)
             {
-                < 730 => "1",
-                < 1095 => "2",
-                < 1460 => "3",
-                _ => "4"
-            };
-            if (!string.Equals(f.Lab, labEsperado, StringComparison.OrdinalIgnoreCase))
-            {
-                motivo = $"CONTROL 99382 en {f.EdadTexto} — LAB {f.Lab ?? "vacío"} incorrecto";
-                esperado = $"LAB = {labEsperado} según edad 1-4 años (COQUITO)";
-                return false;
+                if (!CoquitoControlLabCatalog.LabCoincide(f.Lab, meses))
+                {
+                    var dxLabel = CalidadCodigos.DxEq(f.Dx, "99211") ? "99211" : "99382";
+                    motivo = $"CONTROL {dxLabel} en {f.EdadTexto} — LAB {f.Lab ?? "vacío"} incorrecto";
+                    esperado = CoquitoControlLabCatalog.TextoEsperado(meses);
+                    return false;
+                }
             }
         }
 
@@ -182,12 +235,42 @@ public static class CoquitoEdadDiagnostico
         if (!CalidadCodigos.DxIn(f.Dx, "99199.17", "99199.19", "Z298")) return true;
         if (!CalidadCodigos.EsDefinitivo(f.Tdx)) return true;
 
+        if (EsGestante(f))
+        {
+            motivo = $"SUPLEMENTACIÓN 99199.17 en gestante ({f.Dx}) — COQUITO: 99199.17 es para niños, no gestantes (Z35.91/Z35.92/Z35.93)";
+            esperado = "Gestante no lleva suplementación preventiva 99199.17 (COQUITO materno)";
+            return false;
+        }
+
         var meses = EdadMeses(f);
-        if (meses is >= 4 and <= 11) return true;
+        if (meses is >= 4 and <= 59) return true;
+        if (meses is >= 60 and <= 132 && CalidadCodigos.DxEq(f.Dx, "99199.17"))
+            return true;
 
         motivo = $"SUPLEMENTACIÓN ({f.Dx}) en paciente de {f.EdadTexto} — según COQUITO no corresponde a esta edad";
-        esperado = "Suplementación preventiva SF/PO: 4 a 11 meses (COQUITO)";
+        esperado = "99199.17 preventivo: 4 meses a 4 años; revisar esquema 5–11 años (COQUITO)";
         return false;
+    }
+
+    public static bool EsGestante(CalidadFila f) =>
+        string.Equals(f.CondicionGestante, "GESTANTE", StringComparison.OrdinalIgnoreCase) ||
+        CoincidePrefijo(CalidadCodigos.Norm(f.Dx), DxGestante);
+
+    /// <summary>Mes de edad cae en ventana de control CRED (99381/99382/99383), no solo suplementación.</summary>
+    public static bool EsMesControlCred(CalidadFila f) =>
+        CoquitoCredMenor1AnoCatalog.Visitas.Any(v =>
+            v.RequiereControlPersonal && CoquitoCredMenor1AnoCatalog.EsEdadVisita(f, v)) ||
+        CoquitoCred1A4AnosCatalog.Visitas.Any(v =>
+            v.RequiereControlPersonal && CoquitoCred1A4AnosCatalog.EsEdadVisita(f, v)) ||
+        CoquitoCred5A11AnosCatalog.Visitas.Any(v =>
+            v.RequiereControlPersonal && CoquitoCred5A11AnosCatalog.EsEdadVisita(f, v));
+
+    public static bool Supl99199InvalidoEnCita(CalidadFila f, IEnumerable<CalidadFila> filasCita)
+    {
+        if (!CalidadCodigos.DxEq(f.Dx, "99199.17") || !CalidadCodigos.EsDefinitivo(f.Tdx))
+            return false;
+        if (EsNinoCred(f)) return false;
+        return filasCita.Any(r => EsGestante(r)) || EsGestante(f);
     }
 
     public static bool TamizajeHbEdadValida(CalidadFila f, out string? motivo, out string? esperado)
@@ -198,10 +281,10 @@ public static class CoquitoEdadDiagnostico
         if (!CalidadCodigos.DxIn(f.Dx, "85018", "85018.01")) return true;
 
         var meses = EdadMeses(f);
-        if (meses is 6 or 9 or 12 or >= 24 and <= 36) return true;
+        if (meses is 6 or 9 or 12 or 15 or 18 or 21 or >= 24 and <= 36) return true;
 
         motivo = $"HEMOGLOBINA ({f.Dx}) en {f.EdadTexto} — según COQUITO tamizaje Hb no programado en esta edad";
-        esperado = "Tamizaje Hb: 6M, 9M, 12M y 2-3 años (COQUITO)";
+        esperado = "Tamizaje Hb: 6M, 9M, 12M, 15M, 18M, 21M y 2-3 años (COQUITO)";
         return false;
     }
 

@@ -39,15 +39,20 @@
     var assignment = currentUser?.Ipress?.Nombre ?? currentUser?.Microred?.Nombre ?? currentUser?.Red?.Nombre;
     var assignmentLabel = currentUser?.Ipress != null ? "IPRESS" : currentUser?.Microred != null ? "Microred" : currentUser?.Red != null ? "Red" : null;
     var roleName = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+    var esConsultaUgel = User.IsInRole("ConsultaUgel");
     var esSuperAdmin = User.IsInRole("SuperAdmin");
     var esInformatica = User.IsInRole("Informatica");
-    var esMonitoreo = User.IsInRole("JefeRed") || User.IsInRole("JefeMicrored") || User.IsInRole("Enfermero") || User.IsInRole("Tecnico");
-    var esGestorCampo = User.IsInRole("JefeRed") || User.IsInRole("JefeMicrored");
+    var esProfesional = User.IsInRole("Profesional");
+    var esEnterprise = User.IsInRole("Enterprise") || User.IsInRole("JefeRed");
+    var esMonitoreo = esProfesional || User.IsInRole("JefeRed") || User.IsInRole("JefeMicrored") || User.IsInRole("Enfermero") || User.IsInRole("Tecnico") || User.IsInRole("Enterprise");
+    var esGestorCampo = User.IsInRole("JefeRed") || User.IsInRole("JefeMicrored") || User.IsInRole("Enterprise");
     var pageTitle = ViewData["Title"] as string;
     var pageSubtitle = ViewData["Subtitle"] as string;
 }
 
 <div class="wrapper">
+
+    @await Component.InvokeAsync("LicenciaBanner")
 
     <nav class="main-header navbar navbar-expand navbar-white navbar-light border-bottom-0">
         <ul class="navbar-nav">
@@ -117,6 +122,63 @@
                         </a>
                     </li>
 
+                    @if (esProfesional)
+                    {
+                        <li class="nav-header">PLAN PROFESIONAL</li>
+                        <li class="nav-item">
+                            <a asp-controller="Importacion" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-cloud-upload-alt"></i>
+                                <p>Importar nominal</p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a asp-controller="CalidadDatos" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-clipboard-check"></i>
+                                <p>Calidad de datos</p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a asp-controller="Inmunizaciones" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-syringe"></i>
+                                <p>Vacunas</p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a asp-controller="Calendario" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-calendar-alt"></i>
+                                <p>Calendario CRED</p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a asp-controller="ArchivoPlano" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-file-export"></i>
+                                <p>Exportar trama</p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a asp-controller="ConsultaAtenciones" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-search"></i>
+                                <p>Búsqueda atenciones</p>
+                            </a>
+                        </li>
+                    }
+
+                    @if (esConsultaUgel)
+                    {
+                        <li class="nav-header">CONSULTA UGEL / MUNI</li>
+                        <li class="nav-item">
+                            <a asp-controller="ConsultaAtenciones" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-search"></i>
+                                <p>Búsqueda atenciones</p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a asp-controller="ArchivoPlano" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-file-export"></i>
+                                <p>Exportar trama</p>
+                            </a>
+                        </li>
+                    }
                     @if (esSuperAdmin)
                     {
                         <li class="nav-header">SUPER ADMIN</li>
@@ -130,6 +192,18 @@
                             <a asp-controller="Organizacion" asp-action="Index" class="nav-link">
                                 <i class="nav-icon fas fa-sitemap"></i>
                                 <p>Organización</p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a asp-controller="LicenciasRed" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-file-invoice-dollar"></i>
+                                <p>Licencias SaaS</p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a asp-controller="SaasConfiguracion" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-credit-card"></i>
+                                <p>Cobro y pagos</p>
                             </a>
                         </li>
                         <li class="nav-item">
@@ -178,6 +252,12 @@
                                 <p>Exportar trama</p>
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a asp-controller="ConsultaAtenciones" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-search"></i>
+                                <p>Búsqueda atenciones</p>
+                            </a>
+                        </li>
                     }
                     @if (esMonitoreo)
                     {
@@ -186,6 +266,12 @@
                             <a asp-controller="Paciente" asp-action="Index" class="nav-link">
                                 <i class="nav-icon fas fa-clipboard-list"></i>
                                 <p>Registro CRED</p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a asp-controller="SeguimientoControlCred" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-table"></i>
+                                <p>Control CRED completo</p>
                             </a>
                         </li>
                         <li class="nav-item">
@@ -231,26 +317,11 @@
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a asp-controller="IndicadoresMaterno" asp-action="Index" class="nav-link">
-                                <i class="nav-icon fas fa-female"></i>
-                                <p>Indicadores Materno</p>
+                            <a asp-controller="ConsultaAtenciones" asp-action="Index" class="nav-link">
+                                <i class="nav-icon fas fa-search"></i>
+                                <p>Búsqueda atenciones</p>
                             </a>
                         </li>
-                        <li class="nav-item">
-                            <a asp-controller="IndicadoresBucal" asp-action="Index" class="nav-link">
-                                <i class="nav-icon fas fa-tooth"></i>
-                                <p>Indicadores Salud Bucal</p>
-                            </a>
-                        </li>
-                        @if (User.IsInRole("JefeRed") || User.IsInRole("JefeMicrored"))
-                        {
-                            <li class="nav-item">
-                                <a asp-controller="Importacion" asp-action="Dashboard" class="nav-link">
-                                    <i class="nav-icon fas fa-chart-pie"></i>
-                                    <p>Indicadores</p>
-                                </a>
-                            </li>
-                        }
                     }
                     @if (esGestorCampo)
                     {

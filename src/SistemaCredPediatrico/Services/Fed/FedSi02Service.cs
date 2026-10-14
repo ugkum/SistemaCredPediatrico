@@ -229,7 +229,7 @@ public class FedSi02Service : IFedSi02Service
             var edadRef = FedSi02HisHelper.EdadDias(fnac, finMes);
             if (!EsDenominadorFicha(ficha, edadRef)) continue;
 
-            hisPorDoc.TryGetValue(n.NumeroDocumento.Trim().ToUpperInvariant(), out var hisRows);
+            hisPorDoc.TryGetValue(n.NumeroDocumento.Trim(), out var hisRows);
             var eventos = FedSi02HisHelper.MapearEventos(hisRows ?? [], fnac);
             var (microred, ipress) = FedOrgHelper.ResolverOrgPadron(n, mapaOrg);
             var fila = EvaluarNino(ficha, n, fnac, edadRef, eventos, microred, ipress);

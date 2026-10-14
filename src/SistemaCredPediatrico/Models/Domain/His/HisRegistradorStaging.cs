@@ -20,4 +20,6 @@ public class HisRegistradorStaging
 
     [StringLength(150)]
     public string Nombres { get; set; } = string.Empty;
+
+    public int? IdWorkspace { get; set; }
 }

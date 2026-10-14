@@ -11,6 +11,7 @@ public interface IUsuarioService
         int pagina, int tamano, string? busqueda, string? filtroRol, bool? activo);
     Task<ApplicationUser?> ObtenerAsync(string id);
     Task<CrearUsuarioResult> CrearUsuarioAsync(CrearUsuarioViewModel vm, string rolCreador, string idCreador);
+    Task<CrearUsuarioResult> RestablecerClaveAsync(string idTarget, string rolEditor, string idEditor);
     Task<bool> ActivarDesactivarAsync(string id, bool activo);
     Task<EditarUsuarioVm?> ObtenerParaEdicionAsync(string idTarget, string rolEditor, string idEditor);
     Task<(bool ok, string error)> ActualizarUsuarioAsync(

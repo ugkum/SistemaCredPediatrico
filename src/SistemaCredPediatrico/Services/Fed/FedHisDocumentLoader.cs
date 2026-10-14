@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SistemaCredPediatrico.Helpers;
 using SistemaCredPediatrico.Models.Domain;
 using SistemaCredPediatrico.Models.Domain.His;
 
@@ -15,45 +16,53 @@ internal static class FedHisDocumentLoader
         var map = new Dictionary<string, List<HisNominalStaging>>(StringComparer.OrdinalIgnoreCase);
         if (docs.Count == 0) return map;
 
-        var pacHisIds = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        foreach (var lote in docs.Chunk(800))
-        {
-            var pacRows = await context.HisPacientesStaging.AsNoTracking()
-                .Where(p => p.NumeroDocumento != null && lote.Contains(p.NumeroDocumento))
-                .Select(p => new { p.NumeroDocumento, p.IdPacienteHis })
-                .ToListAsync();
-            foreach (var p in pacRows)
-                pacHisIds.TryAdd(p.NumeroDocumento!.Trim().ToUpperInvariant(), p.IdPacienteHis);
+        var docList = docs
+            .Select(d => d.Trim())
+            .Where(d => d.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
-            var pacApp = await context.Pacientes.AsNoTracking()
-                .Where(p => p.Dni != null && lote.Contains(p.Dni) && p.HisIdPaciente != null)
-                .Select(p => new { p.Dni, p.HisIdPaciente })
-                .ToListAsync();
-            foreach (var p in pacApp)
-            {
-                if (p.Dni != null && p.HisIdPaciente.HasValue)
-                    pacHisIds.TryAdd(p.Dni.Trim().ToUpperInvariant(), p.HisIdPaciente.Value);
-            }
-        }
+        var idsPorDoc = await HisStagingLookupHelper.ResolverIdsPorDocumentosAsync(context, docList);
+        var allIds = idsPorDoc.Values.SelectMany(s => s).Distinct().ToList();
+        if (allIds.Count == 0) return map;
 
-        var ids = pacHisIds.Values.Distinct().ToList();
-        if (ids.Count == 0) return map;
-
-        var nominal = new List<HisNominalStaging>();
-        foreach (var lote in ids.Chunk(500))
+        var porPac = new Dictionary<long, List<HisNominalStaging>>();
+        foreach (var lote in allIds.Chunk(500))
         {
             var rows = await context.HisNominalStaging.AsNoTracking()
                 .Where(n => lote.Contains(n.IdPacienteHis))
                 .Where(n => n.FechaAtencion >= desde && n.FechaAtencion <= hasta)
                 .ToListAsync();
-            nominal.AddRange(rows);
+
+            foreach (var g in rows.GroupBy(n => n.IdPacienteHis))
+            {
+                if (porPac.TryGetValue(g.Key, out var existing))
+                    existing.AddRange(g);
+                else
+                    porPac[g.Key] = g.ToList();
+            }
         }
 
-        var porPac = nominal.GroupBy(n => n.IdPacienteHis).ToDictionary(g => g.Key, g => g.ToList());
-        foreach (var kv in pacHisIds)
+        foreach (var kv in idsPorDoc)
         {
-            if (porPac.TryGetValue(kv.Value, out var list))
-                map[kv.Key] = list;
+            if (kv.Value.Count == 0) continue;
+
+            var merged = new List<HisNominalStaging>();
+            foreach (var idPac in kv.Value)
+            {
+                if (porPac.TryGetValue(idPac, out var list))
+                    merged.AddRange(list);
+            }
+
+            if (merged.Count == 0) continue;
+
+            map[kv.Key] = merged
+                .GroupBy(n => n.Id)
+                .Select(g => g.First())
+                .OrderBy(n => n.FechaAtencion)
+                .ThenBy(n => n.IdCita)
+                .ThenBy(n => n.IdCorrelativo)
+                .ToList();
         }
 
         return map;

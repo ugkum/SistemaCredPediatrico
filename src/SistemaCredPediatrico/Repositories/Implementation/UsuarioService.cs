@@ -11,15 +11,18 @@ namespace SistemaCredPediatrico.Services;
 public class UsuarioService : IUsuarioService
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly RoleManager<IdentityRole> _roleManager;
     private readonly DatabaseContext _context;
     private readonly IEmailService _emailService;
 
     public UsuarioService(
         UserManager<ApplicationUser> userManager,
+        RoleManager<IdentityRole> roleManager,
         DatabaseContext context,
         IEmailService emailService)
     {
         _userManager = userManager;
+        _roleManager = roleManager;
         _context = context;
         _emailService = emailService;
     }
@@ -178,8 +181,8 @@ public class UsuarioService : IUsuarioService
 
         var rolesPermitidos = rolCreador switch
         {
-            "SuperAdmin" => new[] { "Informatica", "JefeRed" },
-            "JefeRed" => new[] { "JefeMicrored" },
+            "SuperAdmin" => new[] { "Informatica", "JefeRed", "ConsultaUgel" },
+            "JefeRed" => new[] { "JefeMicrored", "ConsultaUgel" },
             "JefeMicrored" => new[] { "Enfermero", "Tecnico" },
             _ => Array.Empty<string>()
         };
@@ -239,6 +242,59 @@ public class UsuarioService : IUsuarioService
         var aviso = envio.InvalidAddress
             ? $"Usuario guardado, pero el correo «{email}» no es válido. No se envió la clave."
             : $"Usuario guardado, pero no se pudo enviar el correo: {envio.Message}";
+
+        return new CrearUsuarioResult
+        {
+            Ok = true,
+            CorreoEnviado = false,
+            AvisoCorreo = aviso,
+            PasswordTemporal = password
+        };
+    }
+
+    public async Task<CrearUsuarioResult> RestablecerClaveAsync(
+        string idTarget, string rolEditor, string idEditor)
+    {
+        if (!await PuedeGestionarAsync(idTarget, rolEditor, idEditor))
+        {
+            return new CrearUsuarioResult { Ok = false, Error = "Sin permiso para restablecer la clave." };
+        }
+
+        var user = await _userManager.FindByIdAsync(idTarget);
+        if (user == null)
+            return new CrearUsuarioResult { Ok = false, Error = "Usuario no encontrado." };
+
+        var password = CredPasswordGenerator.GenerarTemporal();
+        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+        var reset = await _userManager.ResetPasswordAsync(user, token, password);
+        if (!reset.Succeeded)
+        {
+            return new CrearUsuarioResult
+            {
+                Ok = false,
+                Error = string.Join(", ", reset.Errors.Select(e => e.Description))
+            };
+        }
+
+        await _userManager.UpdateSecurityStampAsync(user);
+
+        var email = user.Email ?? "";
+        var envio = await _emailService.EnviarCredencialesAsync(
+            email, user.NombreCompleto, password);
+
+        if (envio.Success)
+        {
+            return new CrearUsuarioResult
+            {
+                Ok = true,
+                CorreoEnviado = true,
+                AvisoCorreo = $"Nueva clave enviada a {email}."
+            };
+        }
+
+        var aviso = envio.InvalidAddress
+            ? $"Clave restablecida, pero el correo «{email}» no es válido."
+            : $"Clave restablecida, pero no se pudo enviar el correo: {envio.Message}";
 
         return new CrearUsuarioResult
         {
@@ -331,14 +387,170 @@ public class UsuarioService : IUsuarioService
         user.Email = req.Email.Trim();
         user.UserName = req.Email.Trim();
 
-        if (rolEditor == "JefeMicrored" && req.IdIpress.HasValue)
+        if (rolEditor == "SuperAdmin")
+        {
+            if (req.Activo.HasValue)
+            {
+                user.Activo = req.Activo.Value;
+                if (req.Activo.Value)
+                {
+                    user.LockoutEnd = null;
+                    user.AccessFailedCount = 0;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(req.Rol))
+            {
+                var rolNuevo = req.Rol.Trim();
+                if (!await _roleManager.RoleExistsAsync(rolNuevo))
+                    return (false, $"El rol «{rolNuevo}» no existe en el sistema.");
+
+                if (rolNuevo == "SuperAdmin" && idTarget != idEditor)
+                    return (false, "No puede asignar rol SuperAdmin desde aquí.");
+
+                var (orgOk, orgErr) = await AplicarOrganizacionSuperAdminAsync(user, rolNuevo, req);
+                if (!orgOk) return (false, orgErr);
+
+                var actuales = await _userManager.GetRolesAsync(user);
+                if (actuales.Count > 0)
+                {
+                    var quitar = await _userManager.RemoveFromRolesAsync(user, actuales);
+                    if (!quitar.Succeeded)
+                        return (false, string.Join(", ", quitar.Errors.Select(e => e.Description)));
+                }
+
+                var agregar = await _userManager.AddToRoleAsync(user, rolNuevo);
+                if (!agregar.Succeeded)
+                    return (false, string.Join(", ", agregar.Errors.Select(e => e.Description)));
+            }
+            else
+            {
+                var rolesActuales = await _userManager.GetRolesAsync(user);
+                var rolActual = rolesActuales.FirstOrDefault() ?? "";
+                if (!string.IsNullOrEmpty(rolActual))
+                {
+                    var (orgOk, orgErr) = await AplicarOrganizacionSuperAdminAsync(user, rolActual, req);
+                    if (!orgOk) return (false, orgErr);
+                }
+                else if (req.IdRed.HasValue || req.IdMicrored.HasValue || req.IdIpress.HasValue)
+                {
+                    await SincronizarJerarquiaOrganizacionAsync(user, req.IdRed, req.IdMicrored, req.IdIpress);
+                }
+            }
+        }
+        else if (rolEditor == "JefeMicrored" && req.IdIpress.HasValue)
+        {
             user.IdIpress = req.IdIpress;
+        }
         else if (rolEditor == "JefeRed" && req.IdMicrored.HasValue)
+        {
             user.IdMicrored = req.IdMicrored;
+            user.IdIpress = null;
+        }
 
         var result = await _userManager.UpdateAsync(user);
         return result.Succeeded
             ? (true, string.Empty)
             : (false, string.Join(", ", result.Errors.Select(e => e.Description)));
+    }
+
+    private async Task<(bool ok, string error)> AplicarOrganizacionSuperAdminAsync(
+        ApplicationUser user, string rol, EditarUsuarioApiRequest req)
+    {
+        int? idRed = req.IdRed;
+        int? idMicrored = req.IdMicrored;
+        int? idIpress = req.IdIpress;
+
+        if (req.IdIpress.HasValue)
+            await SincronizarJerarquiaOrganizacionAsync(user, null, null, req.IdIpress);
+        else if (req.IdMicrored.HasValue)
+            await SincronizarJerarquiaOrganizacionAsync(user, null, req.IdMicrored, null);
+        else if (req.IdRed.HasValue)
+        {
+            user.IdRed = req.IdRed;
+            user.IdMicrored = null;
+            user.IdIpress = null;
+        }
+
+        idRed = user.IdRed;
+        idMicrored = user.IdMicrored;
+        idIpress = user.IdIpress;
+
+        return rol switch
+        {
+            "SuperAdmin" => LimpiarOrganizacion(user),
+            "Informatica" or "JefeRed" or "ConsultaUgel" => idRed.HasValue
+                ? AsignarSoloRed(user, idRed.Value)
+                : (false, $"El rol {rol} requiere asignar una red."),
+            "JefeMicrored" => idMicrored.HasValue
+                ? AsignarRedMicrored(user, idRed, idMicrored.Value)
+                : (false, "Jefe de microred requiere microred asignada."),
+            "Enfermero" or "Tecnico" => idIpress.HasValue
+                ? (true, string.Empty)
+                : (false, "Enfermero/Técnico requiere IPRESS asignada."),
+            _ => (true, string.Empty)
+        };
+    }
+
+    private async Task SincronizarJerarquiaOrganizacionAsync(
+        ApplicationUser user, int? idRed, int? idMicrored, int? idIpress)
+    {
+        if (idIpress.HasValue)
+        {
+            var ip = await _context.IpressList.AsNoTracking()
+                .Include(i => i.Microred)
+                .FirstOrDefaultAsync(i => i.IdIpress == idIpress.Value);
+            if (ip != null)
+            {
+                user.IdIpress = ip.IdIpress;
+                user.IdMicrored = ip.IdMicrored;
+                user.IdRed = ip.Microred?.IdRed;
+            }
+            return;
+        }
+
+        if (idMicrored.HasValue)
+        {
+            var micro = await _context.Microredes.AsNoTracking()
+                .FirstOrDefaultAsync(m => m.IdMicrored == idMicrored.Value);
+            if (micro != null)
+            {
+                user.IdMicrored = micro.IdMicrored;
+                user.IdRed = micro.IdRed;
+                user.IdIpress = null;
+            }
+            return;
+        }
+
+        if (idRed.HasValue)
+        {
+            user.IdRed = idRed;
+            user.IdMicrored = null;
+            user.IdIpress = null;
+        }
+    }
+
+    private static (bool ok, string error) LimpiarOrganizacion(ApplicationUser user)
+    {
+        user.IdRed = null;
+        user.IdMicrored = null;
+        user.IdIpress = null;
+        return (true, string.Empty);
+    }
+
+    private static (bool ok, string error) AsignarSoloRed(ApplicationUser user, int idRed)
+    {
+        user.IdRed = idRed;
+        user.IdMicrored = null;
+        user.IdIpress = null;
+        return (true, string.Empty);
+    }
+
+    private static (bool ok, string error) AsignarRedMicrored(ApplicationUser user, int? idRed, int idMicrored)
+    {
+        user.IdMicrored = idMicrored;
+        if (idRed.HasValue) user.IdRed = idRed;
+        user.IdIpress = null;
+        return (true, string.Empty);
     }
 }

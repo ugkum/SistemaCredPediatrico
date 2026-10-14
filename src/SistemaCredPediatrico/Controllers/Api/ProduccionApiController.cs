@@ -113,6 +113,10 @@ public class ProduccionApiController : ControllerBase
         serieTemporal = vm.SerieTemporal.Select(s => new { label = s.Etiqueta, clave = s.Clave, total = s.Total }),
         porSexo = vm.PorSexo.Select(MapAgrup),
         porTurno = vm.PorTurno.Select(MapAgrup),
+        porTurnoSimple = vm.PorTurnoSimple.Select(MapAgrup),
+        porDiaSemana = vm.PorDiaSemana.Select(MapAgrup),
+        matrizActorDia = MapMatriz(vm.MatrizActorDia),
+        matrizActorIpress = MapMatriz(vm.MatrizActorIpress),
         porIpress = vm.PorIpress.Select(MapAgrup),
         porMicrored = vm.PorMicrored.Select(MapAgrup),
         porTipoDocumento = vm.PorTipoDocumento.Select(MapAgrup),
@@ -135,8 +139,21 @@ public class ProduccionApiController : ControllerBase
             clave = t.Clave,
             etiqueta = t.Etiqueta,
             horario = t.Descripcion
+        }),
+        turnosSimpleLeyenda = Helpers.ProduccionTurnoHelper.TurnosSimple.Select(t => new
+        {
+            clave = t.Clave,
+            etiqueta = t.Etiqueta,
+            horario = t.Descripcion
         })
     };
+
+    private static object? MapMatriz(ProduccionMatrizVm? m) =>
+        m == null ? null : new
+        {
+            columnas = m.Columnas,
+            filas = m.Filas.Select(f => new { actor = f.Actor, total = f.Total, valores = f.Valores })
+        };
 
     private static object MapAgrup(ProduccionAgrupacionVm x) => new
     {

@@ -25,6 +25,7 @@ export function UsuarioCrearConsole() {
   const [idMicroRes, setIdMicroRes] = useState<number | undefined>();
   const [idIpressRes, setIdIpressRes] = useState<number | undefined>();
   const [saving, setSaving] = useState(false);
+  const [claveMostrada, setClaveMostrada] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -116,13 +117,16 @@ export function UsuarioCrearConsole() {
           type: 'ok',
           msg: `${r.mensaje} Se envió la clave al correo ${email.trim()}.`
         });
-      } else {
+        setTimeout(() => { window.location.href = '/Usuario'; }, 2200);
+      } else if (r.passwordTemporal) {
+        setClaveMostrada(r.passwordTemporal);
         setToast({
-          type: r.avisoCorreo ? 'err' : 'ok',
-          msg: `${r.mensaje} ${r.avisoCorreo ?? ''}${r.passwordTemporal ? ` Clave temporal: ${r.passwordTemporal}` : ''}`
+          type: 'ok',
+          msg: `${r.mensaje} El correo no está configurado en el servidor — copie la clave de abajo.`
         });
+      } else {
+        setToast({ type: 'err', msg: r.avisoCorreo ?? r.mensaje });
       }
-      setTimeout(() => { window.location.href = '/Usuario'; }, 2200);
     } catch (e) {
       setToast({ type: 'err', msg: e instanceof Error ? e.message : 'Error al crear' });
     } finally {
@@ -218,11 +222,24 @@ export function UsuarioCrearConsole() {
         )}
 
         <div className="rounded border border-blue-100 bg-blue-50/60 px-2.5 py-2 text-[11px] text-blue-800">
-          Al crear, se genera una clave segura y se envía al correo del usuario. Si el correo falla, se le avisará aquí con la clave temporal.
+          Al crear, se genera una clave segura. En Azure el correo suele estar desactivado: copie la clave que aparece en pantalla y compártala al usuario.
         </div>
 
+        {claveMostrada && (
+          <div className="rounded border-2 border-amber-300 bg-amber-50 px-3 py-3 space-y-2">
+            <p className="text-xs font-semibold text-amber-900">Clave temporal — cópiela ahora</p>
+            <p className="font-mono text-sm font-bold text-slate-900 select-all">{claveMostrada}</p>
+            <p className="text-[11px] text-amber-800">
+              Correo: <strong>{email.trim()}</strong> · El usuario inicia sesión con ese correo y esta clave.
+            </p>
+            <button type="button" className="cred-btn-primary" onClick={() => { window.location.href = '/Usuario'; }}>
+              Ya copié la clave — ir a usuarios
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-1.5 pt-1">
-          <button type="button" className="cred-btn-primary" disabled={saving} onClick={guardar}>
+          <button type="button" className="cred-btn-primary" disabled={saving || !!claveMostrada} onClick={guardar}>
             {saving ? 'Guardando…' : 'Crear usuario'}
           </button>
           <a href="/Usuario" className="cred-btn-ghost">Cancelar</a>

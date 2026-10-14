@@ -31,6 +31,9 @@ public class HomeController : Controller
         if (rol == "Informatica")
             return RedirectToAction("Index", "HisGestion");
 
+        if (rol == "ConsultaUgel")
+            return RedirectToAction("Index", "ConsultaAtenciones");
+
         return View("DashboardShell");
     }
 }

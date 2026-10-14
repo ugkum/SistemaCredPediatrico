@@ -57,9 +57,10 @@ export function ArchivoPlanoConsole() {
     if (ctx) contar(applied);
   }, [applied, ctx, contar]);
 
-  const mostrarMicro = ctx?.rol === 'JefeRed' && (ctx.microredes?.length ?? 0) > 0;
+  const mostrarMicro = (ctx?.rol === 'JefeRed' || ctx?.rol === 'ConsultaUgel') && (ctx.microredes?.length ?? 0) > 0;
   const mostrarIpress =
-    (ctx?.rol === 'JefeRed' || ctx?.rol === 'JefeMicrored') && (ctx.ipress?.length ?? 0) > 0;
+    (ctx?.rol === 'JefeRed' || ctx?.rol === 'JefeMicrored' || ctx?.rol === 'ConsultaUgel') &&
+    (ctx.ipress?.length ?? 0) > 0;
 
   const aplicar = () => setApplied({ ...draft });
 
@@ -86,7 +87,15 @@ export function ArchivoPlanoConsole() {
             <p className="text-xs font-medium text-slate-800">Exportar archivo plano — nominal HIS</p>
             <p className="mt-0.5 text-[11px] text-slate-500">
               Misma estructura que consulta ARCHIVO_PLANO (consolidado nominal). Alcance: {ctx?.alcanceTexto ?? '…'}
+              {ctx?.maestroPacientesStaging != null && (
+                <span className="ml-1 text-slate-400">
+                  · Maestro pacientes: {ctx.maestroPacientesStaging.toLocaleString('es-PE')}
+                </span>
+              )}
             </p>
+            {ctx?.avisoMaestro && (
+              <p className="mt-1 text-[11px] text-amber-700">{ctx.avisoMaestro}</p>
+            )}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <button

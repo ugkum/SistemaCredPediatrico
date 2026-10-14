@@ -71,4 +71,15 @@ public static class CredGrupoEdadHelper
         var dias = (int)(refDate - fechaNacimiento.Date).TotalDays;
         return Math.Max(0, dias / 30);
     }
+
+    public static (int Anios, int Meses, int Dias) EdadDesglosada(DateTime fechaNacimiento, DateTime? referencia = null)
+    {
+        var refDate = (referencia ?? DateTime.Today).Date;
+        var totalDias = Math.Max(0, (int)(refDate - fechaNacimiento.Date).TotalDays);
+        var anios = totalDias / 365;
+        var resto = totalDias % 365;
+        var meses = resto / 30;
+        var dias = resto % 30;
+        return (anios, meses, dias);
+    }
 }

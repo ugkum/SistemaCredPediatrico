@@ -19,6 +19,9 @@ public class ApplicationUser : IdentityUser
     public int? IdMicrored { get; set; }
     public int? IdIpress { get; set; }
 
+    /// <summary>Workspace propio (rol Profesional). Aísla nominal y seguimiento.</summary>
+    public int? IdWorkspace { get; set; }
+
     public bool Activo { get; set; } = true;
     public DateTime FechaRegistro { get; set; } = DateTime.Now;
 
@@ -26,6 +29,7 @@ public class ApplicationUser : IdentityUser
     public virtual Red? Red { get; set; }
     public virtual Microred? Microred { get; set; }
     public virtual Ipress? Ipress { get; set; }
+    public virtual Saas.Workspace? Workspace { get; set; }
 
     // Calculado
     public string NombreCompleto => $"{Nombre} {Apellido}";

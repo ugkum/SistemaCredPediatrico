@@ -32,4 +32,6 @@ public class HisPacienteStaging
     public int IdEstablecimiento { get; set; }
     public int? IdEtnia { get; set; }
     public bool Procesado { get; set; }
+
+    public int? IdWorkspace { get; set; }
 }

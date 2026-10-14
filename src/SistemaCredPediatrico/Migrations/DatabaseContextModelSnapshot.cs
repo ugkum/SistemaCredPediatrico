@@ -1710,6 +1710,189 @@ namespace SistemaCredPediatrico.Migrations
                     b.ToTable("Redes");
                 });
 
+            modelBuilder.Entity("SistemaCredPediatrico.Models.Domain.Saas.RedPago", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("FechaProcesado")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaRegistro")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("IdPasarela")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("IdRed")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IdUsuarioRegistro")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("Meses")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Metodo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Moneda")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<decimal>("Monto")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ReferenciaOperacion")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Estado");
+
+                    b.HasIndex("ReferenciaOperacion");
+
+                    b.HasIndex("IdRed", "FechaRegistro");
+
+                    b.ToTable("RedPagos");
+                });
+
+            modelBuilder.Entity("SistemaCredPediatrico.Models.Domain.Saas.RedSuscripcion", b =>
+                {
+                    b.Property<int>("IdRed")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("EsGratis")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("FechaActualizacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaFin")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaInicio")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Moneda")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<decimal>("MontoMensual")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Plan")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("IdRed");
+
+                    b.ToTable("RedSuscripciones");
+                });
+
+            modelBuilder.Entity("SistemaCredPediatrico.Models.Domain.Saas.SaasConfiguracionPago", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("AutoAprobarManual")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Banco")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Cci")
+                        .HasMaxLength(25)
+                        .HasColumnType("nvarchar(25)");
+
+                    b.Property<bool>("CulqiHabilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("CulqiPublicKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("CulqiSecretKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("EmailComprobante")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("FechaActualizacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("InstruccionesCliente")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("ManualHabilitado")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NumeroCuenta")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("NumeroPlin")
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<string>("NumeroYape")
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<string>("RazonSocial")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Ruc")
+                        .HasMaxLength(11)
+                        .HasColumnType("nvarchar(11)");
+
+                    b.Property<string>("TitularCuenta")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SaasConfiguracionPagos");
+                });
+
             modelBuilder.Entity("SistemaCredPediatrico.Models.Domain.TipoDocumento", b =>
                 {
                     b.Property<int>("IdTipoDocumento")
@@ -1951,6 +2134,28 @@ namespace SistemaCredPediatrico.Migrations
                     b.Navigation("PacienteReferenciaDuplicado");
 
                     b.Navigation("TipoDocumento");
+                });
+
+            modelBuilder.Entity("SistemaCredPediatrico.Models.Domain.Saas.RedPago", b =>
+                {
+                    b.HasOne("SistemaCredPediatrico.Models.Domain.Red", "Red")
+                        .WithMany()
+                        .HasForeignKey("IdRed")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Red");
+                });
+
+            modelBuilder.Entity("SistemaCredPediatrico.Models.Domain.Saas.RedSuscripcion", b =>
+                {
+                    b.HasOne("SistemaCredPediatrico.Models.Domain.Red", "Red")
+                        .WithOne()
+                        .HasForeignKey("SistemaCredPediatrico.Models.Domain.Saas.RedSuscripcion", "IdRed")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Red");
                 });
 
             modelBuilder.Entity("SistemaCredPediatrico.Models.Domain.Fed.FedPadronImportacion", b =>

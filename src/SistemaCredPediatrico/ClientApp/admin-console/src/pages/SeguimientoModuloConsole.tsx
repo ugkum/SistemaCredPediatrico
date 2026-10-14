@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { seguimientoApi, type SeguimientoModulo } from '../api/seguimientoClient';
 import { MetricStrip } from '../components/MetricStrip';
 import { PaginacionBar } from '../components/PaginacionBar';
@@ -22,14 +22,25 @@ interface FiltrosSeguimiento {
   filtroIpress?: number;
 }
 
-interface Props {
+export interface SeguimientoModuloProps {
   modulo: SeguimientoModulo;
   titulo: string;
   subtitulo: string;
+  icon?: string;
+  accent?: 'teal' | 'rose' | 'amber';
+  leyenda?: string;
 }
 
-export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
+export function SeguimientoModuloConsole({
+  modulo,
+  titulo,
+  subtitulo,
+  icon = 'fas fa-clipboard-list',
+  accent = 'teal',
+  leyenda
+}: SeguimientoModuloProps) {
   const hoy = new Date();
+  const periodoInicializado = useRef(false);
   const [ctx, setCtx] = useState<SeguimientoModuloContexto | null>(null);
   const [tab, setTab] = useState('');
   const [pagina, setPagina] = useState(1);
@@ -44,31 +55,40 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
   });
   const [applied, setApplied] = useState<FiltrosSeguimiento>(draft);
 
+  const accentCls = accent === 'rose'
+    ? { icon: 'text-rose-600', hover: 'hover:bg-rose-50/40', header: 'from-slate-50 to-rose-50/40', group: 'border-rose-100 bg-rose-50/80 text-rose-900' }
+    : accent === 'amber'
+      ? { icon: 'text-amber-600', hover: 'hover:bg-amber-50/40', header: 'from-slate-50 to-amber-50/40', group: 'border-amber-100 bg-amber-50/80 text-amber-900' }
+      : { icon: 'text-teal-600', hover: 'hover:bg-teal-50/40', header: 'from-slate-50 to-teal-50/40', group: 'border-teal-100 bg-teal-50/80 text-teal-900' };
+
   const notify = (msg: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ type, msg });
     setTimeout(() => setToast(null), 4000);
   };
 
-  const cargarContexto = useCallback(async (filtroMicro?: number) => {
+  const cargarContexto = useCallback(async (filtroMicro?: number, filtroIpress?: number) => {
     try {
-      const res = await seguimientoApi.contexto(modulo, { tab: tab || undefined, filtroMicro });
+      const res = await seguimientoApi.contexto(modulo, {
+        tab: tab || undefined,
+        filtroMicro,
+        filtroIpress
+      });
       setCtx(res);
+      if (!periodoInicializado.current) {
+        periodoInicializado.current = true;
+        setDraft((d) => ({ ...d, anio: res.anioDefault, mes: res.mesDefault }));
+        setApplied((a) => ({ ...a, anio: res.anioDefault, mes: res.mesDefault }));
+      }
       return res;
-    } catch {
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Error al cargar contexto', 'err');
       return null;
     }
   }, [modulo, tab]);
 
   useEffect(() => {
-    cargarContexto(draft.filtroMicro);
-  }, [cargarContexto, draft.filtroMicro]);
-
-  useEffect(() => {
-    if (ctx) {
-      setDraft((d) => ({ ...d, anio: ctx.anioDefault, mes: ctx.mesDefault }));
-      setApplied((a) => ({ ...a, anio: ctx.anioDefault, mes: ctx.mesDefault }));
-    }
-  }, [ctx?.anioDefault, ctx?.mesDefault]);
+    cargarContexto(draft.filtroMicro, draft.filtroIpress);
+  }, [cargarContexto, draft.filtroMicro, draft.filtroIpress]);
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -80,7 +100,7 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
         tab: tab || undefined,
         q: applied.busqueda || undefined,
         pagina,
-        tamano: 30,
+        tamano: 40,
         filtroMicro: applied.filtroMicro,
         filtroIpress: applied.filtroIpress
       });
@@ -108,6 +128,7 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
 
   const grupoLabel = tabs.find((t) => t.id === tab)?.label.replace(/\s+\d+$/, '') ?? 'Todos';
   const columnas = data?.columnas ?? ctx?.columnas ?? [];
+  const grupos = useMemo(() => agruparColumnas(columnas), [columnas]);
 
   const mostrarMicro = ctx?.rol === 'JefeRed' && (ctx.microredes?.length ?? 0) > 0;
   const mostrarIpress =
@@ -124,7 +145,7 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
   };
 
   const exportarExcel = () => {
-    const url = seguimientoApi.urlExportar(modulo, {
+    window.location.href = seguimientoApi.urlExportar(modulo, {
       anio: applied.anio,
       mes: applied.mes,
       dia: applied.dia,
@@ -133,7 +154,6 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
       filtroMicro: applied.filtroMicro,
       filtroIpress: applied.filtroIpress
     });
-    window.location.href = url;
   };
 
   const alcance = useMemo(
@@ -147,6 +167,8 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
       }),
     [ctx, applied.filtroMicro, applied.filtroIpress]
   );
+
+  const periodoTxt = `${MESES[(applied.mes || 1) - 1]?.slice(0, 3) ?? ''} ${applied.anio}`;
 
   const opcionesWhatsApp = useMemo(
     () => [
@@ -177,22 +199,20 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
       {toast && <Toast type={toast.type} message={toast.msg} />}
 
       <div className="cred-panel cred-panel-pad">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-slate-800">{titulo}</p>
+            <p className="text-sm font-bold text-slate-800">
+              <i className={`${icon} mr-1 ${accentCls.icon}`} />
+              {titulo}
+            </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              {subtitulo} · Esquema COQUITO / SYMAD · {ctx?.alcanceTexto ?? '…'}
+              {subtitulo} · {ctx?.alcanceTexto ?? '…'}
             </p>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             <WhatsAppShareMenu options={opcionesWhatsApp} disabled={loading} />
-            <button
-              type="button"
-              className="cred-btn-success shrink-0"
-              onClick={exportarExcel}
-              title="Exportar listado a Excel"
-            >
-              <i className="fas fa-file-excel" aria-hidden /> Excel
+            <button type="button" className="cred-btn-success text-[11px]" onClick={exportarExcel}>
+              <i className="fas fa-file-excel" /> Excel
             </button>
           </div>
         </div>
@@ -200,26 +220,27 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
 
       <MetricStrip
         items={[
-          { label: 'Atenciones', value: loading ? '…' : (data?.total ?? 0) },
-          { label: 'Desde HIS', value: loading ? '…' : (data?.totalDesdeHis ?? data?.totalNominal ?? 0) },
-          { label: 'Grupo edad', value: grupoLabel }
+          { label: 'Niños', value: loading ? '…' : (data?.total ?? 0) },
+          { label: 'Registros HIS', value: loading ? '…' : (data?.totalNominal ?? 0) },
+          { label: 'Periodo', value: periodoTxt },
+          { label: 'Grupo', value: grupoLabel.trim() || 'Todos' }
         ]}
       />
 
-      <div className="cred-panel cred-panel-pad space-y-2">
+      <div className="cred-panel cred-panel-pad space-y-3">
         <TabBar
           tabs={tabs.length ? tabs : [{ id: '', label: 'Todos' }]}
           active={tab}
           onChange={onTabChange}
         />
 
-        <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-2">
-          <label className="flex flex-col gap-0.5">
-            <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Buscar</span>
+        <div className={`flex flex-wrap items-end gap-2 rounded-lg border border-slate-100 bg-gradient-to-r p-2 ${accentCls.header}`}>
+          <label className="text-[10px] text-slate-500">
+            Buscar
             <input
               type="search"
-              placeholder="DNI o nombre"
-              className="w-36 rounded border border-slate-200 px-2 py-1 text-xs sm:w-44"
+              placeholder="DNI, nombre o IPRESS"
+              className="field-input mt-0.5 w-36"
               value={draft.busqueda}
               onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), aplicar())}
               onChange={(e) => setDraft((d) => ({ ...d, busqueda: e.target.value }))}
@@ -227,10 +248,10 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
           </label>
 
           {mostrarMicro && (
-            <label className="flex flex-col gap-0.5">
-              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Microred</span>
+            <label className="text-[10px] text-slate-500">
+              Microred
               <select
-                className="max-w-[9rem] rounded border border-slate-200 px-2 py-1 text-xs"
+                className="field-input mt-0.5 min-w-[130px]"
                 value={draft.filtroMicro ?? ''}
                 onChange={(e) => {
                   const v = e.target.value ? Number(e.target.value) : undefined;
@@ -246,10 +267,10 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
           )}
 
           {mostrarIpress && (
-            <label className="flex flex-col gap-0.5">
-              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">IPRESS</span>
+            <label className="text-[10px] text-slate-500">
+              Establecimiento
               <select
-                className="max-w-[9rem] rounded border border-slate-200 px-2 py-1 text-xs"
+                className="field-input mt-0.5 min-w-[160px]"
                 value={draft.filtroIpress ?? ''}
                 onChange={(e) =>
                   setDraft((d) => ({
@@ -258,7 +279,7 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
                   }))
                 }
               >
-                <option value="">Todas</option>
+                <option value="">Todos</option>
                 {ctx!.ipress.map((i) => (
                   <option key={i.id} value={i.id}>{i.nombre}</option>
                 ))}
@@ -268,10 +289,10 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
 
           {ctx?.mostrarFiltrosFecha !== false && (
             <>
-              <label className="flex flex-col gap-0.5">
-                <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Año</span>
+              <label className="text-[10px] text-slate-500">
+                Año
                 <select
-                  className="w-16 rounded border border-slate-200 px-1 py-1 text-xs"
+                  className="field-input mt-0.5 w-16"
                   value={draft.anio}
                   onChange={(e) => setDraft((d) => ({ ...d, anio: Number(e.target.value) }))}
                 >
@@ -280,28 +301,25 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-0.5">
-                <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Mes</span>
+              <label className="text-[10px] text-slate-500">
+                Mes
                 <select
-                  className="rounded border border-slate-200 px-1 py-1 text-xs"
+                  className="field-input mt-0.5"
                   value={draft.mes}
                   onChange={(e) => setDraft((d) => ({ ...d, mes: Number(e.target.value), dia: undefined }))}
                 >
-                  {MESES.map((nombre, i) => (
-                    <option key={i + 1} value={i + 1}>{nombre}</option>
+                  {MESES.map((n, i) => (
+                    <option key={n} value={i + 1}>{n}</option>
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-0.5">
-                <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Día</span>
+              <label className="text-[10px] text-slate-500">
+                Día
                 <select
-                  className="w-12 rounded border border-slate-200 px-1 py-1 text-xs"
+                  className="field-input mt-0.5 w-14"
                   value={draft.dia ?? ''}
                   onChange={(e) =>
-                    setDraft((d) => ({
-                      ...d,
-                      dia: e.target.value ? Number(e.target.value) : undefined
-                    }))
+                    setDraft((d) => ({ ...d, dia: e.target.value ? Number(e.target.value) : undefined }))
                   }
                 >
                   <option value="">—</option>
@@ -313,43 +331,72 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
             </>
           )}
 
-          <div className="cred-filter-actions">
-            <button
-              type="button"
-              className="cred-btn-primary text-xs"
-              disabled={loading}
-              onClick={aplicar}
-            >
-              {loading ? '…' : 'Aplicar'}
-            </button>
-          </div>
+          <button type="button" className="cred-btn-primary text-[11px]" disabled={loading} onClick={aplicar}>
+            {loading ? '…' : 'Aplicar'}
+          </button>
         </div>
 
-        <div className="cred-scroll rounded border border-slate-100" style={{ maxHeight: 'min(62vh, 560px)' }}>
-          <table className="cred-table min-w-[900px] text-[11px]">
-            <thead>
-              <tr>
-                <th className="sticky left-0 z-[2] bg-slate-50">Paciente</th>
-                <th>Edad</th>
-                <th>IPRESS</th>
-                <th>Lot-P-R</th>
-                {columnas.map((c) => (
-                  <th key={c.clave} className="text-center" title={c.clave}>
-                    {c.etiqueta}
-                  </th>
-                ))}
-              </tr>
+        <div className="cred-scroll rounded-lg border border-slate-200 shadow-inner" style={{ maxHeight: 'min(68vh, 640px)' }}>
+          <table className="cred-table min-w-max text-[10px]">
+            <thead className="sticky top-0 z-20 bg-white shadow-sm">
+              {grupos.length > 1 ? (
+                <>
+                  <tr>
+                    <th rowSpan={2} className="sticky left-0 z-30 bg-slate-50 px-2">DNI</th>
+                    <th rowSpan={2} className="sticky left-[5.5rem] z-30 bg-slate-50 px-1">HC</th>
+                    <th rowSpan={2} className="sticky left-[7.5rem] z-30 min-w-[9rem] bg-slate-50 px-2 text-left">Nombre</th>
+                    <th rowSpan={2} className="bg-slate-50">Edad</th>
+                    <th rowSpan={2} className="max-w-[7rem] bg-slate-50">IPRESS</th>
+                    {grupos.map((g) => (
+                      <th
+                        key={g.grupo}
+                        colSpan={g.cols.length}
+                        className={`border-l px-1 text-center text-[9px] font-bold uppercase ${accentCls.group}`}
+                      >
+                        {g.grupo}
+                      </th>
+                    ))}
+                  </tr>
+                  <tr>
+                    {columnas.map((c) => (
+                      <th key={c.clave} className="border-l border-slate-100 bg-slate-50 px-1 text-center font-medium">
+                        {c.etiqueta}
+                      </th>
+                    ))}
+                  </tr>
+                </>
+              ) : (
+                <tr>
+                  <th className="sticky left-0 z-30 bg-slate-50 px-2">DNI</th>
+                  <th className="sticky left-[5.5rem] z-30 bg-slate-50 px-1">HC</th>
+                  <th className="sticky left-[7.5rem] z-30 min-w-[9rem] bg-slate-50 px-2 text-left">Nombre</th>
+                  <th className="bg-slate-50">Edad</th>
+                  <th className="max-w-[7rem] bg-slate-50">IPRESS</th>
+                  <th className="bg-slate-50 font-mono text-[9px]">Lot-P-R</th>
+                  {columnas.map((c) => (
+                    <th key={c.clave} className="text-center font-medium" title={c.clave}>
+                      {c.etiqueta}
+                    </th>
+                  ))}
+                </tr>
+              )}
             </thead>
             <tbody>
               {!data?.items.length && (
                 <tr>
-                  <td colSpan={4 + columnas.length} className="py-12 text-center text-slate-400">
-                    {loading ? 'Cargando…' : 'Sin niños en este periodo / filtro. Importe nominal HIS.'}
+                  <td colSpan={6 + columnas.length} className="py-16 text-center text-slate-400">
+                    {loading ? 'Cargando…' : 'Sin datos — importe nominal HIS y pulse Aplicar'}
                   </td>
                 </tr>
               )}
               {data?.items.map((f) => (
-                <FilaSeguimiento key={f.idPacienteHis} fila={f} columnas={columnas.map((c) => c.clave)} />
+                <FilaSeguimiento
+                  key={f.idPacienteHis}
+                  fila={f}
+                  columnas={columnas.map((c) => c.clave)}
+                  compact={grupos.length <= 1}
+                  hoverCls={accentCls.hover}
+                />
               ))}
             </tbody>
           </table>
@@ -358,38 +405,56 @@ export function SeguimientoModuloConsole({ modulo, titulo, subtitulo }: Props) {
         {data && data.total > 0 && (
           <PaginacionBar pagina={pagina} total={data.total} tamano={data.tamano} onChange={setPagina} />
         )}
+
+        {leyenda && (
+          <p className="text-[10px] text-slate-400">{leyenda}</p>
+        )}
       </div>
     </div>
   );
 }
 
-function FilaSeguimiento({ fila, columnas }: { fila: SeguimientoFila; columnas: string[] }) {
+function FilaSeguimiento({
+  fila,
+  columnas,
+  compact,
+  hoverCls
+}: {
+  fila: SeguimientoFila;
+  columnas: string[];
+  compact: boolean;
+  hoverCls: string;
+}) {
+  const edad = fila.edadAnios != null
+    ? `${fila.edadAnios}a ${fila.edadMeses ?? 0}m ${fila.edadDias ?? 0}d`
+    : fila.edadTexto;
+
   return (
-    <tr className="border-t border-slate-100 hover:bg-slate-50/80">
-      <td className="sticky left-0 z-[1] bg-white py-1 pr-2">
-        <span className="block text-xs font-medium leading-tight">{fila.nombreCompleto}</span>
-        <span className="text-[10px] text-slate-400">{fila.dni ?? '—'}</span>
+    <tr className={`border-t border-slate-100 ${hoverCls}`}>
+      <td className="sticky left-0 z-10 bg-white px-2 tabular-nums">{fila.dni ?? '—'}</td>
+      <td className="sticky left-[5.5rem] z-10 bg-white px-1 tabular-nums text-[9px]">{fila.historiaClinica ?? '—'}</td>
+      <td className="sticky left-[7.5rem] z-10 max-w-[9rem] truncate bg-white px-2 font-medium" title={fila.nombreCompleto}>
+        {fila.nombreCompleto}
       </td>
-      <td className="whitespace-nowrap tabular-nums">{fila.edadTexto}</td>
-      <td className="cred-cell-clip max-w-[6rem] text-[10px]" title={fila.ipress}>
-        {fila.ipress ?? '—'}
-      </td>
-      <td className="font-mono text-[10px] text-slate-500">{fila.trazabilidad ?? '—'}</td>
+      <td className="whitespace-nowrap tabular-nums text-slate-600">{edad}</td>
+      <td className="max-w-[7rem] truncate text-slate-500" title={fila.ipress}>{fila.ipress ?? '—'}</td>
+      {compact && (
+        <td className="font-mono text-[9px] text-slate-400">{fila.trazabilidad ?? '—'}</td>
+      )}
       {columnas.map((clave) => {
         const c = fila.celdas[clave];
         const sinLab = c?.valor === 's/LAB';
         return (
-          <td key={clave} className="p-0.5 text-center">
+          <td key={clave} className="border-l border-slate-50 p-0.5 text-center">
             {c?.realizado ? (
               <span
-                className={`inline-flex min-w-[1.5rem] items-center justify-center rounded px-1 py-0.5 text-[10px] font-medium ${
-                  sinLab
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-emerald-100 text-emerald-800'
+                className={`inline-block min-w-[2.5rem] rounded px-0.5 py-0.5 text-[9px] font-medium tabular-nums ${
+                  sinLab ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-200' : ''
                 }`}
+                style={sinLab ? undefined : { backgroundColor: 'rgba(16, 185, 129, 0.18)', color: '#047857' }}
                 title={
                   c.fecha
-                    ? `${c.valor ?? '✓'} · ${c.fecha}${sinLab ? ' — falta Valor_Lab (COQUITO: VA1/VA2)' : ''}`
+                    ? `${c.valor ?? '✓'} · ${c.fecha}${sinLab ? ' — falta Valor_Lab' : ''}`
                     : c.valor
                 }
               >
@@ -403,4 +468,16 @@ function FilaSeguimiento({ fila, columnas }: { fila: SeguimientoFila; columnas: 
       })}
     </tr>
   );
+}
+
+function agruparColumnas(cols: { clave: string; etiqueta: string; grupo?: string }[]) {
+  const conGrupo = cols.filter((c) => c.grupo);
+  if (conGrupo.length === 0) return [];
+  const map = new Map<string, typeof cols>();
+  for (const c of conGrupo) {
+    const g = c.grupo!;
+    if (!map.has(g)) map.set(g, []);
+    map.get(g)!.push(c);
+  }
+  return Array.from(map.entries()).map(([grupo, colsGrupo]) => ({ grupo, cols: colsGrupo }));
 }

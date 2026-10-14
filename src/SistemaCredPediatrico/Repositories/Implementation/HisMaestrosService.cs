@@ -14,12 +14,19 @@ public class HisMaestrosService : IHisMaestrosService
 
     private readonly DatabaseContext _context;
     private readonly IHisCatalogoService _catalogoService;
+    private readonly string _carpetaCsv;
 
-    public HisMaestrosService(DatabaseContext context, IHisCatalogoService catalogoService)
+    public HisMaestrosService(
+        DatabaseContext context,
+        IHisCatalogoService catalogoService,
+        IConfiguration configuration)
     {
         _context = context;
         _catalogoService = catalogoService;
+        _carpetaCsv = configuration["HisMaestros:CarpetaCsv"] ?? CarpetaDefault;
     }
+
+    public string CarpetaCsv => _carpetaCsv;
 
     public async Task<bool> EstanCargadosAsync() =>
         await _context.HisEstablecimientos.AnyAsync() &&
@@ -36,6 +43,18 @@ public class HisMaestrosService : IHisMaestrosService
             .Where(c => c.Estado == "En proceso")
             .OrderByDescending(c => c.FechaCarga)
             .FirstOrDefaultAsync();
+
+    public async Task<bool> CancelarCargaActivaAsync(string? motivo = null)
+    {
+        var activa = await ObtenerCargaActivaAsync();
+        if (activa == null) return false;
+
+        activa.Estado = "Error";
+        activa.FaseActual = "Cancelado";
+        activa.MensajeError = motivo ?? "Cancelado por el usuario";
+        await _context.SaveChangesAsync();
+        return true;
+    }
 
     public async Task<HisMaestrosCarga> IniciarCargaAsync(string? usuario = null)
     {
@@ -55,7 +74,7 @@ public class HisMaestrosService : IHisMaestrosService
     {
         var registro = await _context.HisMaestrosCargas.FindAsync(idCarga)
             ?? throw new InvalidOperationException($"Carga de maestros #{idCarga} no encontrada.");
-        carpeta ??= CarpetaDefault;
+        carpeta ??= _carpetaCsv;
         var log = new StringBuilder();
 
         try

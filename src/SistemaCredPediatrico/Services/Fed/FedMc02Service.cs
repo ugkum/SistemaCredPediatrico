@@ -106,7 +106,7 @@ public class FedMc02Service : IFedMc02Service
             var fnac = n.FechaNacimiento.Value;
             var edadRef = FedMc02HisHelper.EdadDias(fnac, finMes);
 
-            hisPorDoc.TryGetValue(n.NumeroDocumento.Trim().ToUpperInvariant(), out var hisRows);
+            hisPorDoc.TryGetValue(n.NumeroDocumento.Trim(), out var hisRows);
             var eventos = FedMc02HisHelper.MapearEventos(hisRows ?? [], fnac);
             var (microred, ipress) = FedOrgHelper.ResolverOrgPadron(n, mapaOrg);
             filasEval.Add(EvaluarNino(n, fnac, edadRef, eventos, microred, ipress));

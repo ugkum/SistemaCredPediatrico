@@ -24,6 +24,11 @@ if (Test-Path $OutputDir) {
 dotnet publish $Project -c Release -o $OutputDir
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+$PluginProject = Join-Path $Root "src\SistemaCredPediatrico.QuestPdf\SistemaCredPediatrico.QuestPdf.csproj"
+Write-Host "==> Publicando plugin QuestPDF (carga diferida en Azure Linux)..." -ForegroundColor Cyan
+dotnet publish $PluginProject -c Release -o $OutputDir
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 # Nunca subir secretos locales al servidor
 $localConfigs = @(
     "appsettings.Development.local.json",
@@ -51,7 +56,8 @@ Write-Host "    Archivos: $OutputDir"
 if ($Zip) {
     $zipPath = Join-Path $Root "publish\deploy.zip"
     if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
-    Copy-Item (Join-Path $Root "deploy\startup.sh") (Join-Path $OutputDir "startup.sh") -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path $Root "deploy\startup.sh") (Join-Path $OutputDir "startup.sh") -Force -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path $Root "deploy\.deployment") (Join-Path $OutputDir ".deployment") -Force -ErrorAction SilentlyContinue
     Compress-Archive -Path (Join-Path $OutputDir "*") -DestinationPath $zipPath -CompressionLevel Optimal
     Write-Host "==> ZIP listo para App Service: $zipPath" -ForegroundColor Green
     Write-Host "    Linux: configurar comando inicio -> dotnet SistemaCredPediatrico.dll"

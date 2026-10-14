@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using SistemaCredPediatrico.Helpers;
 using SistemaCredPediatrico.Models.Domain;
 using SistemaCredPediatrico.Models.Domain.His;
@@ -14,6 +15,9 @@ public class HisImportService : IHisImportService
 {
     private const int BatchSize = 500;
     private readonly DatabaseContext _context;
+    private readonly string? _connectionString;
+    private readonly bool _usarBulkCopy;
+    private readonly int _bulkBatchSize;
     private readonly IHisMaestrosService _maestrosService;
     private readonly IHisConfigService _configService;
     private readonly IProduccionPersonalService _produccionService;
@@ -24,6 +28,7 @@ public class HisImportService : IHisImportService
 
     public HisImportService(
         DatabaseContext context,
+        IConfiguration configuration,
         IHisMaestrosService maestrosService,
         IHisConfigService configService,
         IProduccionPersonalService produccionService,
@@ -33,6 +38,9 @@ public class HisImportService : IHisImportService
         ILogger<HisImportService> logger)
     {
         _context = context;
+        _connectionString = configuration.GetConnectionString("conexion");
+        _usarBulkCopy = configuration.GetValue("HisImport:UsarBulkCopy", true);
+        _bulkBatchSize = configuration.GetValue("HisImport:BulkCopyBatchSize", HisNominalBulkLoader.DefaultBatchSize);
         _maestrosService = maestrosService;
         _configService = configService;
         _produccionService = produccionService;
@@ -42,13 +50,14 @@ public class HisImportService : IHisImportService
         _logger = logger;
     }
 
-    public async Task<HisImportacion> IniciarImportacionAsync(string? usuario, string? tipoCarga = null)
+    public async Task<HisImportacion> IniciarImportacionAsync(string? usuario, string? tipoCarga = null, int? idWorkspace = null)
     {
         var imp = new HisImportacion
         {
             UsuarioImportacion = usuario,
             Estado = "Pendiente",
-            TipoCarga = tipoCarga
+            TipoCarga = tipoCarga,
+            IdWorkspace = idWorkspace
         };
         _context.HisImportaciones.Add(imp);
         await _context.SaveChangesAsync();
@@ -58,11 +67,19 @@ public class HisImportService : IHisImportService
     public async Task<HisImportacion?> ObtenerImportacionAsync(int id) =>
         await _context.HisImportaciones.FindAsync(id);
 
-    public async Task<List<HisImportacion>> ListarImportacionesAsync() =>
-        await _context.HisImportaciones
+    public async Task<List<HisImportacion>> ListarImportacionesAsync(int? idWorkspace = null)
+    {
+        var q = _context.HisImportaciones.AsQueryable();
+        if (idWorkspace.HasValue)
+            q = q.Where(i => i.IdWorkspace == idWorkspace);
+        else
+            q = q.Where(i => i.IdWorkspace == null);
+
+        return await q
             .OrderByDescending(i => i.FechaInicio)
             .Take(20)
             .ToListAsync();
+    }
 
     public async Task CargarDesdeRutasAsync(int idImportacion, string rutaPacientes, string rutaPersonal, string rutaRegistradores, string rutaNominal)
     {
@@ -84,12 +101,18 @@ public class HisImportService : IHisImportService
 
         if (limpiarCompleto)
         {
-            _context.HisPacientesStaging.RemoveRange(_context.HisPacientesStaging);
+            var q = _context.HisPacientesStaging.AsQueryable();
+            if (imp.IdWorkspace.HasValue)
+                q = q.Where(p => p.IdWorkspace == imp.IdWorkspace);
+            else
+                q = q.Where(p => p.IdWorkspace == null);
+            _context.HisPacientesStaging.RemoveRange(q);
             await _context.SaveChangesAsync();
         }
 
         var batch = new List<HisPacienteStaging>();
         long filas = 0;
+        var idWs = imp.IdWorkspace;
         foreach (var row in HisCsvReader.LeerFilas(csv))
         {
             var idHis = HisCsvReader.ParseLong(HisCsvReader.Obtener(row, "Id_Paciente"));
@@ -98,6 +121,7 @@ public class HisImportService : IHisImportService
             batch.Add(new HisPacienteStaging
             {
                 IdImportacion = idImportacion,
+                IdWorkspace = idWs,
                 IdPacienteHis = idHis,
                 IdTipoDocumento = HisCsvReader.ParseInt(HisCsvReader.Obtener(row, "Id_Tipo_Documento")),
                 NumeroDocumento = Truncar(HisCsvReader.Obtener(row, "Numero_Documento"), 20),
@@ -201,9 +225,34 @@ public class HisImportService : IHisImportService
 
         if (limpiarStaging)
         {
-            _context.HisNominalStaging.RemoveRange(
-                _context.HisNominalStaging.Where(n => n.IdImportacion == idImportacion));
+            await _context.HisNominalStaging
+                .Where(n => n.IdImportacion == idImportacion)
+                .ExecuteDeleteAsync();
+        }
+
+        if (_usarBulkCopy && !string.IsNullOrWhiteSpace(_connectionString))
+        {
+            var bulk = await HisNominalBulkLoader.CargarAsync(csv, idImportacion, _connectionString, _bulkBatchSize);
+            imp.NominalCargado = (int)bulk.FilasInsertadas;
+            imp.FilasTotales = bulk.FilasInsertadas;
+            imp.FilasProcesadas = bulk.FilasInsertadas;
+
+            if (imp.NominalCargado == 0)
+            {
+                var cols = bulk.Encabezados.Count > 0
+                    ? string.Join(", ", bulk.Encabezados.Take(12))
+                    : "(sin encabezados detectados)";
+                var msg = bulk.FilasLeidas == 0
+                    ? $"El archivo NOMINAL no tiene filas de datos. Verifique delimitador (; o ,), codificación y que la primera fila sea encabezado. Columnas: {cols}."
+                    : $"Ninguna fila tiene Id_Cita válido ({bulk.FilasLeidas} fila(s) leídas, 0 aceptadas). Columnas detectadas: {cols}. Revise que exista la columna Id_Cita con valores numéricos.";
+                throw new InvalidOperationException(msg);
+            }
+
+            _logger.LogInformation("Nominal bulk: {Filas} filas en {Importacion}", bulk.FilasInsertadas, idImportacion);
+            await AplicarWorkspaceNominalAsync(idImportacion, imp.IdWorkspace);
+            await ActualizarProgresoAsync(idImportacion, "Nominal cargado (bulk)", 50, bulk.FilasInsertadas, bulk.FilasInsertadas);
             await _context.SaveChangesAsync();
+            return;
         }
 
         if (csv.CanSeek) csv.Position = 0;
@@ -213,6 +262,7 @@ public class HisImportService : IHisImportService
         var batch = new List<HisNominalStaging>();
         long filasLeidas = 0;
         long filas = 0;
+        var idWs = imp.IdWorkspace;
         foreach (var row in HisCsvReader.LeerFilas(csv))
         {
             filasLeidas++;
@@ -223,6 +273,7 @@ public class HisImportService : IHisImportService
             batch.Add(new HisNominalStaging
             {
                 IdImportacion = idImportacion,
+                IdWorkspace = idWs,
                 IdCita = idCita,
                 Anio = HisCsvReader.ParseInt(HisCsvReader.Obtener(row, "Anio", "Año")),
                 Mes = HisCsvReader.ParseInt(HisCsvReader.Obtener(row, "Mes")),
@@ -290,16 +341,50 @@ public class HisImportService : IHisImportService
         await _context.SaveChangesAsync();
     }
 
-    public async Task<(int Pacientes, int Personal, int Registradores, int Nominal, int NominalPendiente, int PacientesSistema)> ObtenerResumenStagingAsync()
+    public async Task<(int Pacientes, int Personal, int Registradores, int Nominal, int NominalPendiente, int PacientesSistema)> ObtenerResumenStagingAsync(int? idWorkspace = null)
     {
-        var pacientes = await _context.HisPacientesStaging.CountAsync();
-        var personal = await _context.HisPersonalStaging.CountAsync();
-        var registradores = await _context.HisRegistradoresStaging.CountAsync();
-        var nominal = await _context.HisNominalStaging.CountAsync();
-        var nominalPendiente = await _context.HisNominalStaging.CountAsync(n => !n.Procesado);
+        IQueryable<HisPacienteStaging> pacQ = _context.HisPacientesStaging;
+        IQueryable<HisPersonalStaging> perQ = _context.HisPersonalStaging;
+        IQueryable<HisRegistradorStaging> regQ = _context.HisRegistradoresStaging;
+        IQueryable<HisNominalStaging> nomQ = _context.HisNominalStaging;
+
+        if (idWorkspace.HasValue)
+        {
+            pacQ = pacQ.Where(p => p.IdWorkspace == idWorkspace);
+            perQ = perQ.Where(p => p.IdWorkspace == idWorkspace);
+            regQ = regQ.Where(r => r.IdWorkspace == idWorkspace);
+            nomQ = nomQ.Where(n => n.IdWorkspace == idWorkspace);
+        }
+        else
+        {
+            pacQ = pacQ.Where(p => p.IdWorkspace == null);
+            perQ = perQ.Where(p => p.IdWorkspace == null);
+            regQ = regQ.Where(r => r.IdWorkspace == null);
+            nomQ = nomQ.Where(n => n.IdWorkspace == null);
+        }
+
+        var pacientes = await pacQ.CountAsync();
+        var personal = await perQ.CountAsync();
+        var registradores = await regQ.CountAsync();
+        var nominal = await nomQ.CountAsync();
+        var nominalPendiente = await nomQ.CountAsync(n => !n.Procesado);
         var pacientesSistema = await _context.Pacientes.CountAsync(p => p.ImportadoHis);
         return (pacientes, personal, registradores, nominal, nominalPendiente, pacientesSistema);
     }
+
+    private async Task AplicarWorkspaceNominalAsync(int idImportacion, int? idWorkspace)
+    {
+        if (!idWorkspace.HasValue) return;
+        await _context.HisNominalStaging
+            .Where(n => n.IdImportacion == idImportacion)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IdWorkspace, idWorkspace));
+    }
+
+    private async Task<int?> WorkspaceDeImportacionAsync(int idImportacion) =>
+        await _context.HisImportaciones
+            .Where(i => i.IdImportacion == idImportacion)
+            .Select(i => i.IdWorkspace)
+            .FirstOrDefaultAsync();
 
     public async Task<HisImportacion?> ObtenerCualquierCargaActivaAsync()
     {
@@ -600,7 +685,7 @@ public class HisImportService : IHisImportService
         imp.TipoCarga = "Nominal";
         await _context.SaveChangesAsync();
 
-        if (!await _context.HisPacientesStaging.AnyAsync())
+        if (!request.IdWorkspace.HasValue && !await _context.HisPacientesStaging.AnyAsync(p => p.IdWorkspace == null))
             throw new InvalidOperationException("Primero cargue MAESTRO_PACIENTE.csv (tabla staging vacía).");
 
         try
@@ -612,7 +697,7 @@ public class HisImportService : IHisImportService
             await using (var s = File.OpenRead(ruta))
                 await CargarNominalAsync(request.IdImportacion, s, limpiarStaging: false);
 
-            if (procesarDespues)
+            if (procesarDespues && !request.IdWorkspace.HasValue)
                 await ProcesarImportacionAsync(request);
             else
             {

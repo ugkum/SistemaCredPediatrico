@@ -138,14 +138,6 @@ export interface CalidadResumenCategoria {
   cantidad: number;
 }
 
-export interface CalidadResumenError {
-  codigo: string;
-  mensaje: string;
-  categoria: string;
-  cantidad: number;
-  esperadoCoquito?: string;
-}
-
 export interface CalidadResumen {
   anio: number;
   mes: number;
@@ -154,7 +146,6 @@ export interface CalidadResumen {
   totalObservaciones: number;
   totalCitas: number;
   porCategoria: CalidadResumenCategoria[];
-  topErrores: CalidadResumenError[];
 }
 
 export interface CalidadObservacion {
@@ -195,6 +186,9 @@ export interface CalidadAnalisis {
 export interface ArchivoPlanoContexto {
   rol: string;
   alcanceTexto?: string;
+  maestroPacientesStaging?: number;
+  pacientesSistema?: number;
+  avisoMaestro?: string;
   microredes?: { id: number; nombre: string }[];
   ipress?: { id: number; nombre: string }[];
 }
@@ -203,6 +197,40 @@ export interface ArchivoPlanoConteo {
   total: number;
   maxPermitido: number;
   puedeExportar: boolean;
+}
+
+export interface ConsultaAtencionesContexto {
+  rol: string;
+  alcanceTexto?: string;
+  microredes?: { id: number; nombre: string }[];
+  ipress?: { id: number; nombre: string }[];
+}
+
+export interface ConsultaAtencionFila {
+  numeroOrden: number;
+  fechaAtencion: string;
+  fechaAtencionTexto: string;
+  dni: string;
+  nombreCompleto: string;
+  poblacion: string;
+  modulo: string;
+  codigoItem: string;
+  descripcionItem: string;
+  valorLab?: string;
+  ipress: string;
+  microRed: string;
+  talla?: number;
+  peso?: number;
+  hemoglobina?: number;
+  edadAtencion: string;
+  fechaResultadoHb?: string;
+}
+
+export interface ConsultaAtencionesResultado {
+  total: number;
+  maxResultados: number;
+  truncado: boolean;
+  items: ConsultaAtencionFila[];
 }
 
 export interface SeguimientoTab {
@@ -214,6 +242,13 @@ export interface SeguimientoTab {
 export interface SeguimientoColumna {
   clave: string;
   etiqueta: string;
+  grupo?: string;
+  codigoDx?: string;
+}
+
+export interface SeguimientoResumenColumna {
+  clave: string;
+  total: number;
 }
 
 export interface SeguimientoCelda {
@@ -229,6 +264,9 @@ export interface SeguimientoFila {
   nombreCompleto: string;
   fechaNacimiento?: string;
   edadTexto: string;
+  edadAnios?: number;
+  edadMeses?: number;
+  edadDias?: number;
   tabGrupo: string;
   ipress?: string;
   ultimaAtencion?: string;
@@ -259,6 +297,75 @@ export interface SeguimientoModuloPagina {
   items: SeguimientoFila[];
   conteosTabs: SeguimientoTab[];
   columnas: SeguimientoColumna[];
+  resumenColumnas?: SeguimientoResumenColumna[];
+}
+
+export interface ControlCredColumna {
+  clave: string;
+  etiqueta: string;
+  grupo: string;
+}
+
+export interface ControlCredCelda {
+  estado: 'realizado' | 'vencido' | 'pendiente' | 'futuro';
+  realizado: boolean;
+  valor?: string;
+  fecha?: string;
+  fechaEsperada?: string;
+  ventanaTexto?: string;
+  ipress?: string;
+  microred?: string;
+  codigoCred?: string;
+  cantidadDuplicados?: number;
+  alertaFecha?: boolean;
+  alertaFechaTexto?: string;
+  lote?: string;
+  pagina?: number;
+  registro?: number;
+  hoja?: number;
+  trazabilidad?: string;
+  duplicadosDetalle?: string[];
+}
+
+export interface ControlCredFila {
+  idPacienteHis: number;
+  dni?: string;
+  historiaClinica?: string;
+  nombreCompleto: string;
+  fechaNacimiento?: string;
+  sexo?: string;
+  edadTexto: string;
+  edadAnios: number;
+  edadMeses: number;
+  edadDias: number;
+  microredActual?: string;
+  ipressActual?: string;
+  controlesRealizados: number;
+  controlesEsperados: number;
+  celdas: Record<string, ControlCredCelda>;
+}
+
+export interface ControlCredContexto {
+  rol: string;
+  alcanceTexto?: string;
+  fnacDesdeDefault: string;
+  fnacHastaDefault: string;
+  mostrarDetalleEstablecimiento: boolean;
+  microredes: { id: number; nombre: string }[];
+  ipress: { id: number; nombre: string }[];
+  columnas: ControlCredColumna[];
+}
+
+export interface ControlCredPagina {
+  total: number;
+  pagina: number;
+  tamano: number;
+  totalControles: number;
+  fnacDesde: string;
+  fnacHasta: string;
+  modoBusqueda: boolean;
+  columnas: ControlCredColumna[];
+  items: ControlCredFila[];
 }
 
 export interface RegistroCredContexto {
@@ -516,48 +623,6 @@ export interface CredDashboard {
   acciones: DashboardAccion[];
 }
 
-export interface HisIndicadoresPaciente {
-  idPaciente: number;
-  nombreCompleto: string;
-  dni: string;
-  ipress: string;
-  controlesRealizados: number;
-  controlesPendientes: number;
-  edadMeses: number;
-}
-
-export interface HisIndicadoresCodigo {
-  codigoItem: string;
-  descripcion: string;
-  cantidad: number;
-}
-
-export interface HisIndicadoresUltimaImportacion {
-  idImportacion: number;
-  estado: string;
-  fechaInicio: string;
-  pacientesProcesados: number;
-  controlesProcesados: number;
-}
-
-export interface HisIndicadoresDashboard {
-  titulo: string;
-  subtitulo: string;
-  pacientesImportados: number;
-  controlesRealizados: number;
-  controlesPendientes: number;
-  controlesVencidos: number;
-  hemoglobinasRegistradas: number;
-  establecimientosMapeados: number;
-  establecimientosSinMapear: number;
-  catalogoCpmsCargado: number;
-  catalogoUpsCargado: number;
-  pacientesRecientes: HisIndicadoresPaciente[];
-  codigosFrecuentes: HisIndicadoresCodigo[];
-  ultimaImportacion?: HisIndicadoresUltimaImportacion | null;
-  acciones: DashboardAccion[];
-}
-
 export interface CalendarioOpcion {
   id: number;
   nombre: string;
@@ -662,6 +727,10 @@ export interface UsuarioDetalle {
 export interface EditarUsuarioDetalle {
   usuario: UsuarioDetalle;
   rolEditor: string;
+  rolesDisponibles?: string[];
+  usarMaestroHis?: boolean;
+  disasHis?: string[];
+  redes?: { id: number; nombre: string; region?: string }[];
   microredes?: { id: number; nombre: string }[];
   ipress?: { id: number; nombre: string }[];
 }
@@ -672,6 +741,13 @@ export interface EditarUsuarioPayload {
   email: string;
   idMicrored?: number;
   idIpress?: number;
+  rol?: string;
+  activo?: boolean;
+  idRed?: number;
+  disaHis?: string;
+  redHis?: string;
+  microRedHis?: string;
+  idEstablecimientoHis?: number;
 }
 
 export interface OrgContexto {
@@ -743,6 +819,159 @@ export interface MaestrosNacionalProgreso {
   completado?: boolean;
 }
 
+export interface SyncOrganizacionEstado {
+  enProceso: boolean;
+  completado: boolean;
+  error?: string;
+  mensaje?: string;
+  redes: number;
+  micros: number;
+  ipress: number;
+}
+
+export interface LicenciaAcceso {
+  puedeAcceder: boolean;
+  esSuperAdmin?: boolean;
+  esResponsablePago?: boolean;
+  requiereRenovacion?: boolean;
+  idRed?: number;
+  nombreRed?: string;
+  plan?: string;
+  estado?: string;
+  esGratis?: boolean;
+  montoMensual?: number | null;
+  diasRestantes?: number | null;
+  nivelBanner?: string | null;
+  mensajeBanner?: string | null;
+  mensajeBloqueo?: string | null;
+}
+
+export interface PagoOpciones {
+  puedePagar: boolean;
+  idRed?: number;
+  montoMensual: number;
+  moneda: string;
+  plan?: string;
+  fechaFin?: string | null;
+  manualHabilitado: boolean;
+  culqiHabilitado: boolean;
+  culqiPublicKey?: string | null;
+  numeroYape?: string | null;
+  numeroPlin?: string | null;
+  titularCuenta?: string | null;
+  instruccionesManual?: string | null;
+  instruccionesCliente?: string | null;
+  razonSocial?: string | null;
+  mensaje?: string | null;
+}
+
+export interface SaasConfiguracionPago {
+  ruc?: string | null;
+  razonSocial?: string | null;
+  titularCuenta?: string | null;
+  banco: string;
+  numeroCuenta?: string | null;
+  cci?: string | null;
+  emailComprobante?: string | null;
+  manualHabilitado: boolean;
+  numeroYape?: string | null;
+  numeroPlin?: string | null;
+  autoAprobarManual: boolean;
+  culqiHabilitado: boolean;
+  culqiPublicKey?: string | null;
+  culqiSecretKeyEnmascarada?: string | null;
+  tieneCulqiSecretKey: boolean;
+  instruccionesCliente?: string | null;
+  fechaActualizacion?: string | null;
+  culqiListo: boolean;
+  manualListo: boolean;
+  aviso?: string | null;
+  soloLecturaFallback?: boolean;
+}
+
+export interface SaasConfiguracionPagoGuardar {
+  ruc?: string;
+  razonSocial?: string;
+  titularCuenta?: string;
+  banco?: string;
+  numeroCuenta?: string;
+  cci?: string;
+  emailComprobante?: string;
+  manualHabilitado: boolean;
+  numeroYape?: string;
+  numeroPlin?: string;
+  autoAprobarManual: boolean;
+  culqiHabilitado: boolean;
+  culqiPublicKey?: string;
+  culqiSecretKey?: string;
+  instruccionesCliente?: string;
+}
+
+export interface CulqiIniciarPago {
+  publicKey: string;
+  amountCentimos: number;
+  monto: number;
+  meses: number;
+  orderId?: string | null;
+  modo: string;
+  titulo: string;
+  emailSugerido?: string | null;
+}
+
+export interface RegistrarPagoManual {
+  metodo: string;
+  referenciaOperacion: string;
+  meses: number;
+  monto?: number;
+  notas?: string;
+}
+
+export interface RedPago {
+  id: number;
+  idRed: number;
+  nombreRed: string;
+  monto: number;
+  moneda: string;
+  meses: number;
+  metodo: string;
+  estado: string;
+  referenciaOperacion?: string | null;
+  idPasarela?: string | null;
+  notas?: string | null;
+  fechaRegistro: string;
+  fechaProcesado?: string | null;
+}
+
+export interface RedLicencia {
+  idRed: number;
+  nombreRed: string;
+  region: string;
+  plan: string;
+  estado: string;
+  esGratis: boolean;
+  fechaInicio?: string | null;
+  fechaFin?: string | null;
+  montoMensual: number;
+  moneda: string;
+  notas?: string | null;
+  diasRestantes?: number | null;
+  usuarios: number;
+  microredes: number;
+  ipress: number;
+  pacientes: number;
+}
+
+export interface RedLicenciaGuardar {
+  plan: string;
+  estado: string;
+  esGratis: boolean;
+  fechaInicio?: string | null;
+  fechaFin?: string | null;
+  montoMensual: number;
+  moneda: string;
+  notas?: string | null;
+}
+
 export interface ProduccionAgrupacion {
   clave: string;
   etiqueta: string;
@@ -762,6 +991,11 @@ export interface ProduccionTurnoLeyenda {
   horario: string;
 }
 
+export interface ProduccionMatriz {
+  columnas: string[];
+  filas: { actor: string; total: number; valores: number[] }[];
+}
+
 export interface ProduccionDashboard {
   tipo: 'personal' | 'registrador';
   rol: string;
@@ -777,6 +1011,10 @@ export interface ProduccionDashboard {
   serieTemporal: ProduccionSerie[];
   porSexo: ProduccionAgrupacion[];
   porTurno: ProduccionAgrupacion[];
+  porTurnoSimple: ProduccionAgrupacion[];
+  porDiaSemana: ProduccionAgrupacion[];
+  matrizActorDia: ProduccionMatriz | null;
+  matrizActorIpress: ProduccionMatriz | null;
   porIpress: ProduccionAgrupacion[];
   porMicrored: ProduccionAgrupacion[];
   porTipoDocumento: ProduccionAgrupacion[];
@@ -788,90 +1026,5 @@ export interface ProduccionDashboard {
     ipress: { id: number; nombre: string }[];
   };
   turnosLeyenda: ProduccionTurnoLeyenda[];
-}
-
-export interface IndicadoresMaternoResumen {
-  gestanteCaptada: number;
-  gestanteControlada: number;
-  gestanteSuplementada: number;
-  gestanteITrimestre: number;
-  adolescente: number;
-  partoInstitucional: number;
-  pctControladas: number;
-  pctSuplementadas: number;
-  pctITrimestre: number;
-  pctAdolescentes: number;
-  pctPartoInst: number;
-}
-
-export interface IndicadoresMaternoFila {
-  clave: string;
-  etiqueta: string;
-  mes: number;
-  microRed?: string;
-  nombreEstablecimiento?: string;
-  gestanteCaptada: number;
-  gestanteControlada: number;
-  gestanteSuplementada: number;
-  gestanteITrimestre: number;
-  adolescente: number;
-  partoInstitucional: number;
-  pctControladas: number;
-  pctSuplementadas: number;
-  pctITrimestre: number;
-  pctAdolescentes: number;
-  pctPartoInst: number;
-}
-
-export interface IndicadoresMaternoDashboard {
-  titulo: string;
-  subtitulo: string;
-  rol: string;
-  anio: number;
-  mes?: number | null;
-  agrupar: string;
-  resumen: IndicadoresMaternoResumen;
-  filas: IndicadoresMaternoFila[];
-  filtros: {
-    mostrarMicrored: boolean;
-    mostrarIpress: boolean;
-    agrupacionesPermitidas: string[];
-    microredes: { id: number; nombre: string }[];
-    ipress: { id: number; nombre: string }[];
-  };
-}
-
-export interface IndicadoresBucalCategoria {
-  clave: string;
-  etiqueta: string;
-  primera: number;
-  segunda: number;
-  pct: number;
-  metaPlanificada?: number | null;
-  pctMeta?: number | null;
-}
-
-export interface IndicadoresBucalGrafico {
-  id: string;
-  titulo: string;
-  modo: '1ra2da' | 'metaEjec' | string;
-  categorias: IndicadoresBucalCategoria[];
-}
-
-export interface IndicadoresBucalDashboard {
-  titulo: string;
-  subtitulo: string;
-  rol: string;
-  anio: number;
-  mes?: number | null;
-  agrupar: string;
-  tieneMetasConfiguradas?: boolean;
-  graficos: IndicadoresBucalGrafico[];
-  filtros: {
-    mostrarMicrored: boolean;
-    mostrarIpress: boolean;
-    agrupacionesPermitidas: string[];
-    microredes: { id: number; nombre: string }[];
-    ipress: { id: number; nombre: string }[];
-  };
+  turnosSimpleLeyenda: ProduccionTurnoLeyenda[];
 }

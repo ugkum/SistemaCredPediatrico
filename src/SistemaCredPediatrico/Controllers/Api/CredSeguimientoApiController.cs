@@ -9,7 +9,7 @@ using SistemaCredPediatrico.Services.Interfaces;
 
 namespace SistemaCredPediatrico.Controllers.Api;
 
-[Authorize(Roles = "Informatica,JefeRed,JefeMicrored,Enfermero,Tecnico")]
+[Authorize(Roles = "Informatica,JefeRed,JefeMicrored,Enfermero,Tecnico,Profesional,Enterprise")]
 [ApiController]
 [Route("api/cred/seguimiento")]
 public class CredSeguimientoApiController : ControllerBase

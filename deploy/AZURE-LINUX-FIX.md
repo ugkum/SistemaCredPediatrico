@@ -97,5 +97,5 @@ App Service → **Registro de transmisión** → activar → **Reiniciar** → a
 | Error | Solución |
 |-------|----------|
 | Application Error | Falta comando inicio o connection string |
-| 502 / 503 | App crashea — revisar transmisión (SQL firewall) |
+| 502 / 503 / Segmentation fault | App crashea al arrancar — revisar transmisión; verificar connection string `conexion`; redeploy ZIP completo; comando inicio `dotnet SistemaCredPediatrico.dll` |
 | No sube el ZIP | Usar ZipDeployUI (Kudu) |

@@ -17,6 +17,10 @@ public class ProduccionPersonalViewModel
     public List<ProduccionSerieVm> SerieTemporal { get; set; } = new();
     public List<ProduccionAgrupacionVm> PorSexo { get; set; } = new();
     public List<ProduccionAgrupacionVm> PorTurno { get; set; } = new();
+    public List<ProduccionAgrupacionVm> PorTurnoSimple { get; set; } = new();
+    public List<ProduccionAgrupacionVm> PorDiaSemana { get; set; } = new();
+    public ProduccionMatrizVm? MatrizActorDia { get; set; }
+    public ProduccionMatrizVm? MatrizActorIpress { get; set; }
     public List<ProduccionAgrupacionVm> PorIpress { get; set; } = new();
     public List<ProduccionAgrupacionVm> PorMicrored { get; set; } = new();
     public List<ProduccionAgrupacionVm> PorTipoDocumento { get; set; } = new();
@@ -65,4 +69,17 @@ public class ProduccionDetalleVm
     public int Atenciones { get; set; }
     public int Pacientes { get; set; }
     public string Profesional { get => Actor; set => Actor = value; }
+}
+
+public class ProduccionMatrizVm
+{
+    public List<string> Columnas { get; set; } = new();
+    public List<ProduccionMatrizFilaVm> Filas { get; set; } = new();
+}
+
+public class ProduccionMatrizFilaVm
+{
+    public string Actor { get; set; } = string.Empty;
+    public int Total { get; set; }
+    public List<int> Valores { get; set; } = new();
 }

@@ -114,4 +114,12 @@ public class EditarUsuarioApiRequest
     public string Email { get; set; } = string.Empty;
     public int? IdMicrored { get; set; }
     public int? IdIpress { get; set; }
+    /// <summary>Solo SuperAdmin: cambiar rol (ej. corregir «Sin rol»).</summary>
+    public string? Rol { get; set; }
+    public bool? Activo { get; set; }
+    public int? IdRed { get; set; }
+    public string? DisaHis { get; set; }
+    public string? RedHis { get; set; }
+    public string? MicroRedHis { get; set; }
+    public int? IdEstablecimientoHis { get; set; }
 }

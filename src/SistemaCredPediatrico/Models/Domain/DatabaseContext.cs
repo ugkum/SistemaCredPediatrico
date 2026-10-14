@@ -91,6 +91,7 @@ public class DatabaseContext : IdentityDbContext<ApplicationUser>
             e.HasIndex(n => new { n.IdImportacion, n.Procesado });
             e.HasIndex(n => n.IdPacienteHis);
             e.HasIndex(n => n.FechaAtencion);
+            e.HasIndex(n => n.IdWorkspace);
         });
 
         builder.Entity<AtencionProduccion>(e =>
@@ -201,6 +202,53 @@ public class DatabaseContext : IdentityDbContext<ApplicationUser>
             e.HasIndex(d => d.UbigeoDistrito).IsUnique();
             e.HasIndex(d => d.Quintil);
         });
+
+        builder.Entity<Models.Domain.Saas.RedSuscripcion>(e =>
+        {
+            e.HasOne(s => s.Red)
+                .WithOne()
+                .HasForeignKey<Models.Domain.Saas.RedSuscripcion>(s => s.IdRed)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Models.Domain.Saas.RedPago>(e =>
+        {
+            e.HasIndex(p => p.Estado);
+            e.HasIndex(p => new { p.IdRed, p.FechaRegistro });
+            e.HasIndex(p => new { p.IdWorkspace, p.FechaRegistro });
+            e.HasIndex(p => p.ReferenciaOperacion);
+            e.HasOne(p => p.Red)
+                .WithMany()
+                .HasForeignKey(p => p.IdRed)
+                .OnDelete(DeleteBehavior.Cascade)
+                .IsRequired(false);
+            e.HasOne<Models.Domain.Saas.Workspace>()
+                .WithMany()
+                .HasForeignKey(p => p.IdWorkspace)
+                .OnDelete(DeleteBehavior.Cascade)
+                .IsRequired(false);
+        });
+
+        builder.Entity<Models.Domain.Saas.Workspace>(e =>
+        {
+            e.HasIndex(w => w.IdUsuarioOwner).IsUnique();
+        });
+
+        builder.Entity<ApplicationUser>(e =>
+        {
+            e.HasOne(u => u.Workspace)
+                .WithOne(w => w.UsuarioOwner)
+                .HasForeignKey<ApplicationUser>(u => u.IdWorkspace)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<Models.Domain.Saas.ProfesionalSuscripcion>(e =>
+        {
+            e.HasOne(s => s.Workspace)
+                .WithOne(w => w.Suscripcion)
+                .HasForeignKey<Models.Domain.Saas.ProfesionalSuscripcion>(s => s.IdWorkspace)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 
     public DbSet<TipoDocumento> TiposDocumento { get; set; }
@@ -228,4 +276,9 @@ public class DatabaseContext : IdentityDbContext<ApplicationUser>
     public DbSet<FedPadronNino> FedPadronNinos { get; set; }
     public DbSet<FedDistritoQuintil> FedDistritosQuintil { get; set; }
     public DbSet<IndicadorBucalMeta> IndicadorBucalMetas { get; set; }
+    public DbSet<Models.Domain.Saas.RedSuscripcion> RedSuscripciones { get; set; }
+    public DbSet<Models.Domain.Saas.RedPago> RedPagos { get; set; }
+    public DbSet<Models.Domain.Saas.SaasConfiguracionPago> SaasConfiguracionPagos { get; set; }
+    public DbSet<Models.Domain.Saas.Workspace> Workspaces { get; set; }
+    public DbSet<Models.Domain.Saas.ProfesionalSuscripcion> ProfesionalSuscripciones { get; set; }
 }

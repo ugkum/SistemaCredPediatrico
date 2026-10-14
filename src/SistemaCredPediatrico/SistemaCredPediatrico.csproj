@@ -5,13 +5,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>sistema-cred-pediatrico-local</UserSecretsId>
-    <!-- Evita OutOfMemory al procesar miles de static web assets -->
     <StaticWebAssetsCompressionEnabled>false</StaticWebAssetsCompressionEnabled>
     <RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild>
   </PropertyGroup>
 
-  <!-- AdminLTE completo trae ~1900 archivos y agota RAM en ComputeReferenceStaticWebAssetItems.
-       Solo publicamos lo que usa Views/Shared/_Layout.cshtml -->
   <ItemGroup>
     <Content Remove="wwwroot\AdminLTE\**\*" />
   </ItemGroup>
@@ -29,7 +26,6 @@
     <Exec WorkingDirectory="ClientApp\admin-console" Command="npm run build" IgnoreExitCode="true" />
   </Target>
 
-  <!-- Secretos locales: nunca incluir en publish -->
   <ItemGroup>
     <Content Update="appsettings.Development.local.json" CopyToPublishDirectory="Never" />
     <Content Update="appsettings.Production.local.json" CopyToPublishDirectory="Never" />
@@ -37,9 +33,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="..\..\deploy\.deployment" CopyToPublishDirectory="PreserveNewest" Link=".deployment" />
+    <Content Include="..\..\deploy\startup.sh" CopyToPublishDirectory="PreserveNewest" Link="startup.sh" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.104.2" />
     <PackageReference Include="CsvHelper" Version="33.0.1" />
-    <PackageReference Include="QuestPDF" Version="2024.12.3" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="8.0.11" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="7.0.8" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="7.0.8" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="7.0.8" />
@@ -48,5 +49,16 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SistemaCredPediatrico.Contracts\SistemaCredPediatrico.Contracts.csproj" />
+  </ItemGroup>
+
+  <!-- Plugin QuestPDF: no referencia directa (evita Segmentation fault al arrancar en Azure Linux) -->
+  <Target Name="PublishQuestPdfPlugin" AfterTargets="Publish">
+    <MSBuild Projects="..\SistemaCredPediatrico.QuestPdf\SistemaCredPediatrico.QuestPdf.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$(PublishDir)" />
+  </Target>
 
 </Project>

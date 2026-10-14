@@ -15,6 +15,12 @@ public sealed class CalidadFila
     public string? Genero { get; init; }
     public int EdadReg { get; init; }
     public string TipoEdad { get; init; } = "M";
+    /// <summary>Anio_Actual_Paciente (HIS).</summary>
+    public int EdadAnio { get; init; }
+    /// <summary>Mes_Actual_Paciente (HIS).</summary>
+    public int EdadMes { get; init; }
+    /// <summary>Dia_Actual_Paciente (HIS).</summary>
+    public int EdadDia { get; init; }
     public DateTime FechaAtencion { get; init; }
     public string Dx { get; init; } = "";
     public string? Lab { get; init; }
@@ -38,12 +44,7 @@ public sealed class CalidadFila
     public int? IdMicrored { get; init; }
     public int? IdRed { get; init; }
 
-    public string EdadTexto => TipoEdad switch
-    {
-        "A" => $"{EdadReg} año(s)",
-        "D" => $"{EdadReg} día(s)",
-        _ => $"{EdadReg} mes(es)"
-    };
+    public string EdadTexto => CoquitoEdadFormato.TextoAtencion(this);
 }
 
 public sealed class CalidadDataset
@@ -110,6 +111,20 @@ public sealed class CalidadDataset
     public bool CitaTieneParTaYLab1(long idCita) =>
         CitaTieneSuplementacion(idCita, "TA") && CitaTieneSuplementacion(idCita, "1");
 
+    public bool CitaTieneControlCred(long idCita)
+    {
+        if (!PorCita.TryGetValue(idCita, out var items)) return false;
+        return items.Any(i =>
+            CoquitoSuplementacionCatalog.EsCodigoControlCredAncla(i.Dx) &&
+            CalidadCodigos.EsDefinitivo(i.Tdx));
+    }
+
+    public bool CitaTieneConsejeriaAlimentacion(long idCita) =>
+        CitaTiene(idCita, CoquitoSuplementacionCatalog.CodigoConsejeriaAlimentacion);
+
+    public bool CitaTieneAnclaSupl(long idCita) =>
+        CitaTieneControlCred(idCita) || CitaTieneConsejeriaAlimentacion(idCita);
+
     public bool CitaTieneConsejeria(long idCita, string? codigo = null)
     {
         if (!PorCita.TryGetValue(idCita, out var items)) return false;
@@ -145,6 +160,161 @@ public sealed class CalidadDataset
         var key = $"{f.Dni}|{CalidadCodigos.Norm(f.Dx)}|{f.Lab ?? ""}";
         return DuplicadosDniDxLab.TryGetValue(key, out var n) && n > 1;
     }
+
+    public bool EsPacientePrematuro(string? dni)
+    {
+        if (string.IsNullOrWhiteSpace(dni)) return false;
+        var key = dni.Trim();
+        return Filas.Any(f =>
+            string.Equals(f.Dni?.Trim(), key, StringComparison.OrdinalIgnoreCase) &&
+            CoquitoPrematuroSuplementacionCatalog.EsCodigoCondicion(f.Dx));
+    }
+
+    public IEnumerable<string> DnisPrematuros() =>
+        Filas
+            .Where(f => !string.IsNullOrWhiteSpace(f.Dni) &&
+                        CoquitoPrematuroSuplementacionCatalog.EsCodigoCondicion(f.Dx))
+            .Select(f => f.Dni!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    public IEnumerable<CalidadFila> FilasPacienteMesEdad(string? dni, int mesEdad)
+    {
+        if (string.IsNullOrWhiteSpace(dni)) yield break;
+        var key = dni.Trim();
+        foreach (var f in Filas)
+        {
+            if (!string.Equals(f.Dni?.Trim(), key, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (f.TipoEdad == "M" && f.EdadReg == mesEdad)
+                yield return f;
+        }
+    }
+
+    public bool PacienteMesEdadTieneItem(string? dni, int mesEdad, CredPaqueteItem item)
+    {
+        foreach (var f in FilasPacienteMesEdad(dni, mesEdad))
+        {
+            if (!CalidadCodigos.DxEq(f.Dx, item.Codigo))
+                continue;
+
+            if (item.LabTipo == CredLabTipo.SinLab)
+                return true;
+
+            if (CoquitoPrematuroSuplementacionCatalog.LabCoincideItem(f.Lab, item))
+                return true;
+        }
+
+        return false;
+    }
+
+    public bool PacienteMesEdadTieneAlternativa(string? dni, int mesEdad, CredPaqueteAlternativa alt)
+    {
+        foreach (var codigo in alt.Codigos)
+        {
+            if (FilasPacienteMesEdad(dni, mesEdad).Any(f => CalidadCodigos.DxEq(f.Dx, codigo)))
+                return true;
+        }
+
+        return false;
+    }
+
+    public bool PacienteMesEdadTieneCondicion(string? dni, int mesEdad) =>
+        FilasPacienteMesEdad(dni, mesEdad)
+            .Any(f => CoquitoPrematuroSuplementacionCatalog.EsCodigoCondicion(f.Dx));
+
+    public bool PacienteMesEdadTieneCondicionDuplicada(string? dni, int mesEdad)
+    {
+        var filas = FilasPacienteMesEdad(dni, mesEdad)
+            .Where(f => CoquitoPrematuroSuplementacionCatalog.EsCodigoCondicion(f.Dx))
+            .ToList();
+
+        var tienePrematuro = filas.Any(f => CalidadCodigos.DxEq(f.Dx, CoquitoPrematuroSuplementacionCatalog.CodigoPrematuro));
+        var tieneBajoPeso = filas.Any(f =>
+            CalidadCodigos.DxEq(f.Dx, CoquitoPrematuroSuplementacionCatalog.CodigoBajoPeso) ||
+            CalidadCodigos.DxEq(f.Dx, CoquitoPrematuroSuplementacionCatalog.CodigoBajoPesoAlt));
+
+        return tienePrematuro && tieneBajoPeso;
+    }
+
+    public bool PacienteMesEdadTipoCondicionValido(string? dni, int mesEdad) =>
+        FilasPacienteMesEdad(dni, mesEdad)
+            .Where(f => CoquitoPrematuroSuplementacionCatalog.EsCodigoCondicion(f.Dx))
+            .Any(f => CoquitoPrematuroSuplementacionCatalog.TipoCondicionEsperado(mesEdad, f.Tdx));
+
+    public bool EsPacienteAnemiaTratamiento(string? dni)
+    {
+        if (string.IsNullOrWhiteSpace(dni)) return false;
+        var key = dni.Trim();
+        return Filas.Any(f =>
+            string.Equals(f.Dni?.Trim(), key, StringComparison.OrdinalIgnoreCase) &&
+            (CoquitoAnemiaTratamientoCatalog.EsCodigoAnemia(f.Dx) &&
+             (CoquitoAnemiaTratamientoCatalog.LabAnemiaValido(f.Lab, CoquitoAnemiaTratamientoCatalog.LabsSeveridad) ||
+              CoquitoAnemiaTratamientoCatalog.LabAnemiaValido(f.Lab, CoquitoAnemiaTratamientoCatalog.LabsSeveridadResolucion)) ||
+             TieneSecuenciaTratamientoAnemia(f)));
+    }
+
+    public IEnumerable<string> DnisAnemiaTratamiento() =>
+        Filas
+            .Where(f => !string.IsNullOrWhiteSpace(f.Dni) && EsPacienteAnemiaTratamiento(f.Dni))
+            .Select(f => f.Dni!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    public bool PacienteMesEdadTieneItemAnemia(string? dni, int mesEdad, CredPaqueteItem item)
+    {
+        foreach (var f in FilasPacienteMesEdad(dni, mesEdad))
+        {
+            if (!CalidadCodigos.DxEq(f.Dx, item.Codigo))
+                continue;
+
+            if (item.LabTipo == CredLabTipo.SinLab)
+                return true;
+
+            if (CoquitoAnemiaTratamientoCatalog.LabCoincideItem(f.Lab, item))
+                return true;
+        }
+
+        return false;
+    }
+
+    public bool PacienteMesEdadTieneAlternativaAnemia(string? dni, int mesEdad, CredPaqueteAlternativa alt)
+    {
+        foreach (var codigo in alt.Codigos)
+        {
+            if (FilasPacienteMesEdad(dni, mesEdad).Any(f => CalidadCodigos.DxEq(f.Dx, codigo)))
+                return true;
+        }
+
+        return false;
+    }
+
+    public bool PacienteMesEdadTieneAnemiaDx(string? dni, int mesEdad) =>
+        FilasPacienteMesEdad(dni, mesEdad)
+            .Any(f => CoquitoAnemiaTratamientoCatalog.EsCodigoAnemia(f.Dx));
+
+    public bool PacienteMesEdadTieneAnemiaDuplicada(string? dni, int mesEdad)
+    {
+        var filas = FilasPacienteMesEdad(dni, mesEdad)
+            .Where(f => CoquitoAnemiaTratamientoCatalog.EsCodigoAnemia(f.Dx))
+            .ToList();
+
+        var tiene509 = filas.Any(f => CalidadCodigos.DxEq(f.Dx, CoquitoAnemiaTratamientoCatalog.CodigoAnemiaMedico));
+        var tiene649 = filas.Any(f => CalidadCodigos.DxEq(f.Dx, CoquitoAnemiaTratamientoCatalog.CodigoAnemiaSinMedico));
+        return tiene509 && tiene649;
+    }
+
+    public bool PacienteMesEdadTipoAnemiaValido(string? dni, int mesEdad, AnemiaTratVisitaDef v) =>
+        FilasPacienteMesEdad(dni, mesEdad)
+            .Where(f => CoquitoAnemiaTratamientoCatalog.EsCodigoAnemia(f.Dx))
+            .Any(f => CoquitoAnemiaTratamientoCatalog.TipoAnemiaEsperado(v, f.Tdx) &&
+                      CoquitoAnemiaTratamientoCatalog.LabValidoEnVisita(f, v));
+
+    private bool TieneSecuenciaTratamientoAnemia(CalidadFila f) =>
+        f.TipoEdad == "M" &&
+        f.EdadReg is >= 6 and <= 18 &&
+        CalidadCodigos.DxEq(f.Dx, CoquitoAnemiaTratamientoCatalog.TratamientoHierro) &&
+        !string.IsNullOrWhiteSpace(f.Lab) &&
+        FilasPacienteMesEdad(f.Dni, f.EdadReg)
+            .Any(x => CoquitoAnemiaTratamientoCatalog.EsCodigoAnemia(x.Dx));
 }
 
 public static class CalidadCodigos
@@ -159,6 +329,10 @@ public static class CalidadCodigos
 
     public static bool EsDefinitivo(string? tdx) =>
         string.IsNullOrWhiteSpace(tdx) || Norm(tdx) is "D" or "R";
+
+    public static bool EsRepetitivo(string? tdx) => Norm(tdx) == "R";
+
+    public static bool EsSoloDefinitivo(string? tdx) => Norm(tdx) == "D";
 }
 
 public static class CoquitoReferencia
@@ -173,16 +347,26 @@ public static class CoquitoReferencia
         9 => "LAB 4 (SF4/PO4) — COQUITO 9 meses",
         10 => "LAB 5 (SF5/PO5) — COQUITO 10 meses",
         11 => "LAB 6 (SF6/PO6) — COQUITO 11 meses",
-        _ => null
+        16 => "1 año 4 meses: 99199.17 LAB 2 + 99403.01 (COQUITO)",
+        17 => "1 año 5 meses: 99199.17 LAB 3 + 99403.01 (COQUITO)",
+        18 => "1 año 6 meses: 99199.17 LAB 4 + 99403.01 + control 99382 (COQUITO)",
+        19 => "1 año 7 meses: 99199.17 LAB 5 + 99403.01 (COQUITO)",
+        20 => "1 año 8 meses: 99199.17 LAB 6 + 99403.01 (COQUITO)",
+        21 => "1 año 9 meses: 99199.17 LAB TA + 99403.01 + control 99382 (COQUITO)",
+        _ => mesEdad >= 12
+            ? CoquitoSuplementacionCatalog.LabEsperadoPorMeses(mesEdad) is { } lab
+                ? $"99199.17 LAB {lab} + 99403.01 — mismo Id_Cita (COQUITO)"
+                : null
+            : null
     };
 
     public static string ControlCredEsperado(string dx, string? lab) => dx.ToUpperInvariant() switch
     {
         "99381.01" => $"Control RN — LAB {lab ?? "1-3"} según día de vida (COQUITO)",
         "99381" => $"Control <1 año — LAB {lab ?? "1-7"} según mes (COQUITO)",
-        "99382" => $"Control 1-4 años — LAB {lab ?? "1-4"} según edad (COQUITO)",
+        "99382" => CoquitoControlLabCatalog.TextoEsperado(12) ?? "Control 1-4 años — LAB 1-4 según edad (COQUITO)",
         "99383" => "Control 5-11 años — LAB 1 (COQUITO)",
-        "99211" => "Técnico enf. — LAB 1, 2 o 3 según control (COQUITO TEC.)",
+        "99211" => "Técnico enf. — LAB 1-4 en 1 año (12,15,18,21M); semestral 2-4a (COQUITO)",
         "Z001" => "Enfermera — sin valor LAB (COQUITO ENF.)",
         _ => null
     };

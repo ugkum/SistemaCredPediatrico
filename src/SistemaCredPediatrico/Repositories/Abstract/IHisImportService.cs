@@ -5,9 +5,9 @@ namespace SistemaCredPediatrico.Respositories.Abstract;
 
 public interface IHisImportService
 {
-    Task<HisImportacion> IniciarImportacionAsync(string? usuario, string? tipoCarga = null);
+    Task<HisImportacion> IniciarImportacionAsync(string? usuario, string? tipoCarga = null, int? idWorkspace = null);
     Task<HisImportacion?> ObtenerImportacionAsync(int id);
-    Task<List<HisImportacion>> ListarImportacionesAsync();
+    Task<List<HisImportacion>> ListarImportacionesAsync(int? idWorkspace = null);
     Task CargarPacientesAsync(int idImportacion, Stream csv, bool limpiarCompleto = false);
     Task CargarPersonalAsync(int idImportacion, Stream csv, bool limpiarCompleto = false);
     Task CargarRegistradoresAsync(int idImportacion, Stream csv, bool limpiarCompleto = false);
@@ -16,7 +16,7 @@ public interface IHisImportService
     Task EjecutarSincronizacionCredAsync(HisImportJobRequest request);
     Task<bool> IntentarSincronizacionAutomaticaAsync(CancellationToken cancellationToken = default);
     Task<bool> HayTrabajoImportacionActivoAsync();
-    Task<(int Pacientes, int Personal, int Registradores, int Nominal, int NominalPendiente, int PacientesSistema)> ObtenerResumenStagingAsync();
+    Task<(int Pacientes, int Personal, int Registradores, int Nominal, int NominalPendiente, int PacientesSistema)> ObtenerResumenStagingAsync(int? idWorkspace = null);
     Task<HisImportacion?> ObtenerCualquierCargaActivaAsync();
     Task<bool> CancelarImportacionAsync(int? idImportacion = null, string? tipoCarga = null);
     Task CargarDesdeRutasAsync(int idImportacion, string rutaPacientes, string rutaPersonal, string rutaRegistradores, string rutaNominal);

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Caching.Memory;
@@ -10,6 +11,7 @@ using SistemaCredPediatrico.Services.Interfaces;
 
 namespace SistemaCredPediatrico.Controllers;
 
+[Authorize]
 public class CalendarioController : Controller
 {
     private readonly IControlIntegradoService _controlService;

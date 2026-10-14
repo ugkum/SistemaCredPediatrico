@@ -41,5 +41,8 @@ public class HisImportacion
 
     public long FilasTotales { get; set; }
     public long FilasProcesadas { get; set; }
+
+    /// <summary>Si tiene valor, la carga pertenece a un workspace Profesional (no compartida con la red).</summary>
+    public int? IdWorkspace { get; set; }
 }
 

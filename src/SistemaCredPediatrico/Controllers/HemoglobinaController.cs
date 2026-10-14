@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using SistemaCredPediatrico.Models.Domain;
@@ -6,6 +7,7 @@ using SistemaCredPediatrico.Services.Interfaces;
 
 namespace SistemaCredPediatrico.Controllers;
 
+[Authorize]
 public class HemoglobinaController : Controller
 {
     private readonly IHemoglobinaService _hbService;

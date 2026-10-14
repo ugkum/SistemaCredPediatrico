@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { calidadApi } from '../api/calidadClient';
 import { MetricStrip } from '../components/MetricStrip';
-import { TabBar } from '../components/TabBar';
 import { Toast } from '../components/Toast';
 import type { CalidadContexto, CalidadObservacion, CalidadResumen } from '../types';
 
@@ -9,8 +8,6 @@ const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
 ];
-
-const CATEGORIA_TODAS = '';
 
 interface FiltrosCalidad {
   anio: number;
@@ -23,7 +20,6 @@ interface FiltrosCalidad {
 export function CalidadDatosConsole() {
   const hoy = new Date();
   const [ctx, setCtx] = useState<CalidadContexto | null>(null);
-  const [categoria, setCategoria] = useState(CATEGORIA_TODAS);
   const [pagina, setPagina] = useState(1);
   const [resumen, setResumen] = useState<CalidadResumen | null>(null);
   const [items, setItems] = useState<CalidadObservacion[]>([]);
@@ -70,7 +66,6 @@ export function CalidadDatosConsole() {
       const analisis = await calidadApi.analizar({
         anio: applied.anio,
         mes: applied.mes,
-        categoria: categoria || undefined,
         q: applied.busqueda || undefined,
         pagina,
         filtroMicro: applied.filtroMicro,
@@ -84,7 +79,7 @@ export function CalidadDatosConsole() {
     } finally {
       setLoading(false);
     }
-  }, [applied, categoria, pagina]);
+  }, [applied, pagina]);
 
   useEffect(() => {
     if (ctx) cargar();
@@ -103,20 +98,11 @@ export function CalidadDatosConsole() {
     window.location.href = calidadApi.urlExportar({
       anio: applied.anio,
       mes: applied.mes,
-      categoria: categoria || undefined,
       q: applied.busqueda || undefined,
       filtroMicro: applied.filtroMicro,
       filtroIpress: applied.filtroIpress
     });
   };
-
-  const tabs = [
-    { id: CATEGORIA_TODAS, label: `Todas (${resumen?.totalObservaciones ?? 0})` },
-    ...(resumen?.porCategoria ?? []).map((c) => ({
-      id: c.categoria,
-      label: `${c.categoriaLabel} (${c.cantidad})`
-    }))
-  ];
 
   const totalPaginas = Math.max(1, Math.ceil(total / 40));
   const mesNominal = ctx?.mesesDisponibles.find((m) => m.anio === applied.anio && m.mes === applied.mes);
@@ -161,15 +147,6 @@ export function CalidadDatosConsole() {
           No hay nominal en staging para este mes{filtroLabel(applied, ctx)}. Suba el NOMINAL en Importar tramas → pestaña Nominal.
         </div>
       )}
-
-      <TabBar
-        tabs={tabs}
-        active={categoria}
-        onChange={(id) => {
-          setCategoria(id);
-          setPagina(1);
-        }}
-      />
 
       <div className="cred-panel cred-panel-pad space-y-2">
         <div className="flex flex-wrap items-end gap-2 border-b border-slate-100 pb-2">
@@ -353,27 +330,6 @@ export function CalidadDatosConsole() {
           </div>
         )}
       </div>
-
-      {resumen && resumen.topErrores.length > 0 && (
-        <div className="cred-panel cred-panel-pad">
-          <p className="cred-section-title">Top observaciones del mes</p>
-          <div className="space-y-1">
-            {resumen.topErrores.map((e) => (
-              <div
-                key={e.codigo}
-                className="flex cursor-pointer items-center justify-between rounded border border-slate-100 px-2 py-1.5 text-[11px] hover:bg-slate-50"
-                onClick={() => {
-                  setCategoria(e.categoria);
-                  setPagina(1);
-                }}
-              >
-                <span className="text-slate-700">{e.mensaje}</span>
-                <span className="cred-chip-warn tabular-nums">{e.cantidad}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

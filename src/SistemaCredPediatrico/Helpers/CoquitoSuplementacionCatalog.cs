@@ -18,10 +18,21 @@ public static class CoquitoSuplementacionCatalog
         "99199.17", "99199.19", "Z298"
     ];
 
+    /// <summary>99199.11 = suplementación con TARJETA (no CRED preventivo niño).</summary>
     public static readonly string[] CodigosObsoletos =
     [
         "99199.11"
     ];
+
+    public static readonly string[] DxControlCredAncla =
+    [
+        "99381", "99381.01", "99382", "99383"
+    ];
+
+    public const string CodigoConsejeriaAlimentacion = "99403.01";
+
+    /// <summary>LAB TA permitido: 6M (cierre &lt;1a) y 21M (1a 9m, COQUITO ene 2026).</summary>
+    public static readonly int[] MesesPermitidosLabTa = [6, 21];
 
     public static readonly string[] LabsValidos =
     [
@@ -57,8 +68,11 @@ public static class CoquitoSuplementacionCatalog
     public static bool TieneLabRegistrado(string? valorLab) =>
         HisValorLabHelper.TieneLabSuplementacion(valorLab);
 
-    /// <summary>LAB numérico esperado por mes (niño normal). TA es aparte a los 6M.</summary>
-    public static string? LabEsperadoMesNormal(int mes) => mes switch
+    /// <summary>LAB numérico esperado por mes de edad (COQUITO ene 2026).</summary>
+    public static string? LabEsperadoMesNormal(int mes) => LabEsperadoPorMeses(mes);
+
+    /// <summary>LAB esperado por edad total en meses (0–4 años suplementación preventiva).</summary>
+    public static string? LabEsperadoPorMeses(int meses) => meses switch
     {
         4 => "1",
         5 => "2",
@@ -68,10 +82,68 @@ public static class CoquitoSuplementacionCatalog
         9 => "4",
         10 => "5",
         11 => "6",
+        12 => "1",
+        >= 13 and <= 15 => "2",
+        16 => "2",
+        17 => "3",
+        18 => "4",
+        19 => "5",
+        20 => "6",
+        24 => "1",
+        25 => "2",
+        26 => "3",
+        28 => "5",
+        29 => "6",
+        36 => "1",
+        37 => "2",
+        38 => "3",
+        48 => "1",
+        49 => "2",
+        50 => "3",
         _ => null
     };
 
-    public static string? LabTaEsperadoMes(int mes) => mes == 6 ? "TA" : null;
+    public static string? LabTaEsperadoMes(int mes) =>
+        MesesPermitidosLabTa.Contains(mes) ? "TA" : null;
+
+    public static bool EsLabTaPermitido(int mesesEdad) =>
+        MesesPermitidosLabTa.Contains(mesesEdad);
+
+    public static bool EsCodigoControlCredAncla(string? dx)
+    {
+        if (string.IsNullOrWhiteSpace(dx)) return false;
+        var c = dx.Trim();
+        return DxControlCredAncla.Any(a =>
+            c.Equals(a, StringComparison.OrdinalIgnoreCase) ||
+            c.StartsWith(a + ".", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool EsConsejeriaAlimentacion(string? dx) =>
+        !string.IsNullOrWhiteSpace(dx) &&
+        (dx.Trim().Equals(CodigoConsejeriaAlimentacion, StringComparison.OrdinalIgnoreCase) ||
+         dx.Trim().StartsWith("99403.01", StringComparison.OrdinalIgnoreCase));
+
+    public static bool RequiereConsejeria99403EnCita(int mesesEdad) => mesesEdad >= 12;
+
+    public static string TextoParSuplConsejeria(int mesesEdad) =>
+        $"99199.17 + {CodigoConsejeriaAlimentacion} en el mismo Id_Cita (COQUITO {TextoVentanaEdad(mesesEdad)})";
+
+    public static string TextoAnclaSupl() =>
+        "99199.17 debe ir con control CRED (99381/99382/99381.01/99383) o con 99403.01 — mismo Id_Cita (COQUITO)";
+
+    public static string Texto99199_11() =>
+        "99199.11 es suplementación con TARJETA — no corresponde a CRED preventivo; usar 99199.17 (COQUITO)";
+
+    private static string TextoVentanaEdad(int meses) => meses switch
+    {
+        20 => "1 año 8 meses",
+        16 => "1 año 4 meses",
+        18 => "1 año 6 meses",
+        21 => "1 año 9 meses",
+        >= 12 and <= 23 => "1–2 años",
+        >= 24 and <= 47 => "2–4 años",
+        _ => $"{meses} meses"
+    };
 
     public static string TextoPar6Meses() =>
         "6 meses: dos 99199.17 en la misma atención — LAB TA (cierra ciclo <6M) + LAB 1 (reinicio, COQUITO)";

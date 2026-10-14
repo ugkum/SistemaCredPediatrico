@@ -1,0 +1,167 @@
+@using SistemaCredPediatrico.Helpers
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Registro Enterprise | @AppBranding.NombreSistema</title>
+    <link rel="stylesheet" href="~/AdminLTE/plugins/fontawesome-free/css/all.min.css" />
+    <link rel="stylesheet" href="~/css/login.css" asp-append-version="true" />
+</head>
+<body class="login-split login-split--register">
+
+<header class="login-split__header">
+    <a asp-action="Login" asp-controller="Account" class="login-split__header-brand">
+        <div class="login-split__logo"><i class="fas fa-heartbeat"></i></div>
+        <div>
+            <p class="login-split__header-title">Plan Enterprise</p>
+            <p class="login-split__header-sub">@AppBranding.Empresa</p>
+        </div>
+    </a>
+    <div class="login-split__header-actions">
+        <a asp-action="Registro" asp-controller="Account" class="login-split__header-cta login-split__header-cta--ghost">Cambiar plan</a>
+    </div>
+</header>
+
+<div class="registro-form-wrap">
+    <aside class="registro-form-side">
+        <img src="~/img/marketing/hero-enterprise.png" alt="Equipo de red usando Enterprise" asp-append-version="true" />
+        <blockquote>
+            <strong>“Toda la red en un solo tablero.”</strong><br />
+            Producción informática, indicadores, microredes e IPRESS — su equipo feliz y alineado con metas FED y CRED.
+            <br /><br />
+            <span class="login-split__pill login-split__pill--hot" style="display:inline-block;">30 días gratis</span>
+        </blockquote>
+        <ul style="margin:1rem 0 0;padding-left:1.1rem;font-size:0.78rem;color:var(--auth-muted);line-height:1.7;">
+            <li>Gestión de organización completa</li>
+            <li>Producción por turnos (Power BI)</li>
+            <li>Licencias y usuarios de la red</li>
+            <li>Indicadores materno, bucal, FED</li>
+        </ul>
+    </aside>
+
+    <div class="registro-form-card">
+        <h2 class="login-split__form-title">Crear organización Enterprise</h2>
+        <p class="login-split__form-sub">Usted será el administrador — invite a su equipo después</p>
+
+        @if (!string.IsNullOrWhiteSpace(ViewBag.AuthInfo as string))
+        {
+            <div class="login-split__alert login-split__alert--info">
+                <i class="fas fa-info-circle"></i> @ViewBag.AuthInfo
+            </div>
+        }
+
+        <partial name="_AuthSocial" />
+
+        <p class="login-split__section-label"><i class="fas fa-envelope"></i> Registro con correo electrónico</p>
+
+        <div id="alertBox" class="alert alert-danger d-none" role="alert"></div>
+        <div id="okBox" class="alert alert-success d-none" role="alert"></div>
+
+        <form id="regForm" class="login-split__form" novalidate>
+            <div class="login-split__field">
+                <label>Nombre de la red / institución</label>
+                <input type="text" id="nombreRed" required maxlength="150" placeholder="Red de Salud X" />
+            </div>
+            <div class="login-split__field">
+                <label>DIRESA</label>
+                <input type="text" id="diresa" required maxlength="100" placeholder="DIRESA Lima" />
+            </div>
+            <div class="login-split__field">
+                <label>Región</label>
+                <input type="text" id="region" required maxlength="100" placeholder="Lima" />
+            </div>
+            <div class="login-split__field">
+                <label>Provincia</label>
+                <input type="text" id="provincia" maxlength="100" />
+            </div>
+            <div class="login-split__field">
+                <label>Distrito</label>
+                <input type="text" id="distrito" maxlength="100" />
+            </div>
+            <hr style="border:none;border-top:1px solid var(--auth-border);margin:1rem 0;" />
+            <div class="login-split__field">
+                <label>Sus nombres</label>
+                <input type="text" id="nombre" required maxlength="100" />
+            </div>
+            <div class="login-split__field">
+                <label>Sus apellidos</label>
+                <input type="text" id="apellido" required maxlength="100" />
+            </div>
+            <div class="login-split__field">
+                <label>DNI</label>
+                <input type="text" id="dni" required maxlength="8" pattern="[0-9]{8}" />
+            </div>
+            <div class="login-split__field">
+                <label>Correo (administrador)</label>
+                <input type="email" id="email" required autocomplete="username" />
+            </div>
+            <div class="login-split__field">
+                <label>Contraseña (mín. 10 caracteres)</label>
+                <input type="password" id="clave" required minlength="10" autocomplete="new-password" />
+            </div>
+            <button type="submit" class="login-split__btn login-split__btn--ent" id="btnReg">
+                <i class="fas fa-building"></i> Crear Enterprise — 30 días gratis
+            </button>
+        </form>
+
+        <p class="login-split__footer-note mt-3">
+            <a asp-action="Registro" asp-controller="Account">← Volver a elegir plan</a>
+            · <a asp-action="Login" asp-controller="Account">Iniciar sesión</a>
+        </p>
+    </div>
+</div>
+
+<script>
+    (function () {
+        var gEmail = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.GoogleEmail ?? ""));
+        var gNombre = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.GoogleNombre ?? ""));
+        if (gEmail) document.getElementById('email').value = gEmail;
+        if (gNombre && !document.getElementById('nombre').value)
+            document.getElementById('nombre').value = gNombre.split(' ')[0] || gNombre;
+    })();
+
+    document.getElementById('regForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const alertBox = document.getElementById('alertBox');
+        const okBox = document.getElementById('okBox');
+        alertBox.classList.add('d-none');
+        okBox.classList.add('d-none');
+        const btn = document.getElementById('btnReg');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creando organización…';
+        try {
+            const res = await fetch('/api/cuenta/registro-enterprise', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    nombreRed: document.getElementById('nombreRed').value.trim(),
+                    diresa: document.getElementById('diresa').value.trim(),
+                    region: document.getElementById('region').value.trim(),
+                    provincia: document.getElementById('provincia').value.trim() || document.getElementById('region').value.trim(),
+                    distrito: document.getElementById('distrito').value.trim() || '—',
+                    nombre: document.getElementById('nombre').value.trim(),
+                    apellido: document.getElementById('apellido').value.trim(),
+                    dni: document.getElementById('dni').value.trim(),
+                    email: document.getElementById('email').value.trim(),
+                    clave: document.getElementById('clave').value
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'No se pudo registrar');
+            okBox.textContent = data.mensaje || 'Organización creada.';
+            okBox.classList.remove('d-none');
+            setTimeout(() => { window.location.href = data.redirectUrl || '/Account/Login'; }, 1500);
+        } catch (err) {
+            alertBox.textContent = err.message;
+            alertBox.classList.remove('d-none');
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-building"></i> Crear Enterprise — 30 días gratis';
+        }
+    });
+</script>
+</body>
+</html>

@@ -9,7 +9,7 @@ using SistemaCredPediatrico.Services;
 
 namespace SistemaCredPediatrico.Controllers.Api;
 
-[Authorize(Roles = "Informatica")]
+[Authorize(Roles = "Informatica,Profesional")]
 [ApiController]
 [Route("api/his/importacion")]
 public class HisImportacionApiController : ControllerBase

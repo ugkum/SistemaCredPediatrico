@@ -32,6 +32,8 @@ public class SeguimientoColumnaVm
 {
     public string Clave { get; set; } = "";
     public string Etiqueta { get; set; } = "";
+    public string? Grupo { get; set; }
+    public string? CodigoDx { get; set; }
 }
 
 public class SeguimientoModuloPaginaVm
@@ -44,6 +46,13 @@ public class SeguimientoModuloPaginaVm
     public List<SeguimientoFilaVm> Items { get; set; } = new();
     public List<SeguimientoTabVm> ConteosTabs { get; set; } = new();
     public List<SeguimientoColumnaVm> Columnas { get; set; } = new();
+    public List<SeguimientoResumenVm> ResumenColumnas { get; set; } = new();
+}
+
+public class SeguimientoResumenVm
+{
+    public string Clave { get; set; } = "";
+    public int Total { get; set; }
 }
 
 public class SeguimientoFilaVm
@@ -55,6 +64,9 @@ public class SeguimientoFilaVm
     public string NombreCompleto { get; set; } = "";
     public string? FechaNacimiento { get; set; }
     public string EdadTexto { get; set; } = "";
+    public int EdadAnios { get; set; }
+    public int EdadMeses { get; set; }
+    public int EdadDias { get; set; }
     public string TabGrupo { get; set; } = "";
     public string? Ipress { get; set; }
     public string? UltimaAtencion { get; set; }

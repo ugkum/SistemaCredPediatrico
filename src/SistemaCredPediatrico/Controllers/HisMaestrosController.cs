@@ -11,19 +11,19 @@ namespace SistemaCredPediatrico.Controllers;
 public class HisMaestrosController : Controller
 {
     private readonly IHisMaestrosService _maestrosService;
-    private readonly IHisOrganizacionMaestroService _orgMaestroService;
     private readonly HisMaestrosBackgroundRunner _backgroundRunner;
+    private readonly HisOrganizacionSyncRunner _orgSyncRunner;
     private readonly UserManager<Models.Domain.ApplicationUser> _userManager;
 
     public HisMaestrosController(
         IHisMaestrosService maestrosService,
-        IHisOrganizacionMaestroService orgMaestroService,
         HisMaestrosBackgroundRunner backgroundRunner,
+        HisOrganizacionSyncRunner orgSyncRunner,
         UserManager<Models.Domain.ApplicationUser> userManager)
     {
         _maestrosService = maestrosService;
-        _orgMaestroService = orgMaestroService;
         _backgroundRunner = backgroundRunner;
+        _orgSyncRunner = orgSyncRunner;
         _userManager = userManager;
     }
 
@@ -65,10 +65,15 @@ public class HisMaestrosController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> SincronizarOrganizacion()
+    public IActionResult SincronizarOrganizacion()
     {
-        var (redes, micros, ipress) = await _orgMaestroService.SincronizarEstructuraDesdeMaestroAsync();
-        TempData["Exito"] = $"Estructura sincronizada: {redes} redes, {micros} microredes, {ipress} IPRESS creadas/actualizadas.";
+        if (!_orgSyncRunner.Ejecutar())
+        {
+            TempData["Error"] = "Ya hay una sincronización de organización en proceso.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        TempData["Exito"] = "Sincronización iniciada. Puede tardar 1-2 minutos — espere y recargue la página.";
         return RedirectToAction(nameof(Index));
     }
 }

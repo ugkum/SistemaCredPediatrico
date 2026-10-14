@@ -1,0 +1,10 @@
+@{
+    Layout = "_LayoutRenovar";
+    ViewData["Title"] = "Renovar licencia";
+    ViewBag.AdminConsolePage = "renovar-licencia";
+}
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@{ var csrf = Antiforgery.GetAndStoreTokens(Context); }
+<input type="hidden" id="csrf-logout" name="__RequestVerificationToken" value="@csrf.RequestToken" />
+
+<partial name="_AdminConsoleShell" />

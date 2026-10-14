@@ -1,10 +1,8 @@
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 using SistemaCredPediatrico.Helpers;
 using SistemaCredPediatrico.Models.Domain;
+using SistemaCredPediatrico.Models.Reportes;
 using SistemaCredPediatrico.Respositories.Abstract;
 
 namespace SistemaCredPediatrico.Services;
@@ -13,11 +11,7 @@ public class ReporteService : IReporteService
 {
     private readonly DatabaseContext _context;
 
-    public ReporteService(DatabaseContext context)
-    {
-        _context = context;
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
+    public ReporteService(DatabaseContext context) => _context = context;
 
     public async Task<List<ControlIntegrado>> ListarControlesAsync(
         int? idIpress = null,
@@ -182,165 +176,60 @@ public class ReporteService : IReporteService
             ?? throw new InvalidOperationException("Control no encontrado.");
 
         var p = control.Paciente!;
-        var document = Document.Create(container =>
+        var dto = new ControlIntegradoPdfDto
         {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.Margin(40);
-                page.DefaultTextStyle(x => x.FontSize(10));
+            NumeroControl = control.NumeroControl,
+            GrupoEdad = control.GrupoEdad,
+            FechaControl = control.FechaControl,
+            EdadMeses = control.EdadMeses,
+            EdadDias = control.EdadDias,
+            Peso = control.Peso,
+            Talla = control.Talla,
+            PerimetroCefalico = control.PerimetroCefalico,
+            PerimetroAbdominal = control.PerimetroAbdominal,
+            IMC = control.IMC,
+            DiagnosticoNutricional = control.DiagnosticoNutricional,
+            DiagnosticoTalla = control.DiagnosticoTalla,
+            TendenciaCrecimiento = control.TendenciaCrecimiento,
+            Hemoglobina = control.Hemoglobina,
+            HemoglobinaAjustada = control.HemoglobinaAjustada,
+            DiagnosticoAnemia = control.DiagnosticoAnemia,
+            SeveridadAnemia = control.SeveridadAnemia,
+            SuplementoEntregado = control.SuplementoEntregado,
+            TipoSuplemento = control.TipoSuplemento,
+            DosisSuplemento = control.DosisSuplemento,
+            NumeroSuplemento = control.NumeroSuplemento,
+            Observaciones = control.Observaciones,
+            VitaminaAEntregada = control.VitaminaAEntregada,
+            DosisVitaminaA = control.DosisVitaminaA,
+            VacunasCorresponden = control.VacunasCorresponden,
+            VacunasVerificadas = control.VacunasVerificadas,
+            ResultadoVigilanciaDesarrollo = control.ResultadoVigilanciaDesarrollo,
+            ResultadoTamizajeEDI = control.ResultadoTamizajeEDI,
+            RequiereATD = control.RequiereATD,
+            FechaProximoControl = control.FechaProximoControl,
+            MotivoProximoControl = control.MotivoProximoControl,
+            UsuarioRegistro = control.UsuarioRegistro,
+            Recomendaciones = control.Recomendaciones,
+            EtiquetaSuplemento = control.SuplementoEntregado
+                ? CoquitoSuplementacionCatalog.EtiquetaPresentacionControl(
+                    control.Observaciones, control.NumeroSuplemento, control.TipoSuplemento)
+                : null,
+            EtiquetaVitaminaA = control.VitaminaAEntregada
+                ? CoquitoVitaminaCatalog.EtiquetaPresentacion(control.DosisVitaminaA, control.EdadMeses)
+                : null,
+            Nombres = p.Nombres ?? "",
+            Apellidos = p.Apellidos ?? "",
+            TipoDocumento = p.TipoDocumento?.DescripcionTipoDocumento,
+            Dni = p.Dni,
+            HistoriaClinica = p.HistoriClinica,
+            FechaNacimiento = p.FechaNacimiento,
+            Sexo = p.Sexo,
+            Ipress = p.Ipress?.Nombre,
+            Microred = p.Ipress?.Microred?.Nombre,
+            Red = p.Ipress?.Microred?.Red?.Nombre
+        };
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Row(row =>
-                    {
-                        row.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("SISTEMA CRED PEDIÁTRICO").Bold().FontSize(16).FontColor(Colors.Blue.Darken2);
-                            c.Item().Text("Ficha de Control Integrado del Niño").FontSize(11).Italic();
-                        });
-                        row.ConstantItem(120).AlignRight().Column(c =>
-                        {
-                            c.Item().Text($"Impreso: {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8);
-                        });
-                    });
-                    col.Item().PaddingTop(8).LineHorizontal(2).LineColor(Colors.Blue.Medium);
-                });
-
-                page.Content().PaddingTop(15).Column(col =>
-                {
-                    col.Item().Background(Colors.Blue.Lighten4).Padding(10).Column(section =>
-                    {
-                        section.Item().Text("DATOS DEL PACIENTE").Bold().FontSize(12).FontColor(Colors.Blue.Darken2);
-                        section.Item().PaddingTop(6).Table(table =>
-                        {
-                            table.ColumnsDefinition(c =>
-                            {
-                                c.RelativeColumn();
-                                c.RelativeColumn();
-                            });
-                            AgregarFilaTabla(table, "Nombres y Apellidos", $"{p.Nombres} {p.Apellidos}");
-                            AgregarFilaTabla(table, "Tipo Documento", p.TipoDocumento?.DescripcionTipoDocumento ?? "-");
-                            AgregarFilaTabla(table, "N° Documento", p.Dni ?? "-");
-                            AgregarFilaTabla(table, "Historia Clínica", p.HistoriClinica ?? "-");
-                            AgregarFilaTabla(table, "Fecha Nacimiento", p.FechaNacimiento.ToString("dd/MM/yyyy"));
-                            AgregarFilaTabla(table, "Sexo", p.Sexo == "M" ? "Masculino" : "Femenino");
-                            AgregarFilaTabla(table, "IPRESS", p.Ipress?.Nombre ?? "-");
-                            AgregarFilaTabla(table, "Microred / Red", $"{p.Ipress?.Microred?.Nombre ?? "-"} / {p.Ipress?.Microred?.Red?.Nombre ?? "-"}");
-                        });
-                    });
-
-                    col.Item().PaddingTop(12).Background(Colors.Green.Lighten4).Padding(10).Column(section =>
-                    {
-                        section.Item().Text($"CONTROL N° {control.NumeroControl} — {control.GrupoEdad}").Bold().FontSize(12).FontColor(Colors.Green.Darken2);
-                        section.Item().PaddingTop(6).Table(table =>
-                        {
-                            table.ColumnsDefinition(c =>
-                            {
-                                c.RelativeColumn();
-                                c.RelativeColumn();
-                            });
-                            AgregarFilaTabla(table, "Fecha Control", control.FechaControl.ToString("dd/MM/yyyy"));
-                            AgregarFilaTabla(table, "Edad", $"{control.EdadMeses} meses ({control.EdadDias} días)");
-                            AgregarFilaTabla(table, "Peso", FormatearDecimal(control.Peso, " kg"));
-                            AgregarFilaTabla(table, "Talla", FormatearDecimal(control.Talla, " cm"));
-                            AgregarFilaTabla(table, "Perímetro Cefálico", FormatearDecimal(control.PerimetroCefalico, " cm"));
-                            AgregarFilaTabla(table, "Perímetro Abdominal", FormatearDecimal(control.PerimetroAbdominal, " cm"));
-                            AgregarFilaTabla(table, "IMC", FormatearDecimal(control.IMC, ""));
-                            AgregarFilaTabla(table, "Diagnóstico Nutricional", control.DiagnosticoNutricional ?? "-");
-                            AgregarFilaTabla(table, "Diagnóstico Talla", control.DiagnosticoTalla ?? "-");
-                            AgregarFilaTabla(table, "Tendencia Crecimiento", control.TendenciaCrecimiento ?? "-");
-                        });
-                    });
-
-                    col.Item().PaddingTop(12).Background(Colors.Orange.Lighten4).Padding(10).Column(section =>
-                    {
-                        section.Item().Text("HEMOGLOBINA Y SUPLEMENTACIÓN").Bold().FontSize(12).FontColor(Colors.Orange.Darken2);
-                        section.Item().PaddingTop(6).Table(table =>
-                        {
-                            table.ColumnsDefinition(c =>
-                            {
-                                c.RelativeColumn();
-                                c.RelativeColumn();
-                            });
-                            AgregarFilaTabla(table, "Hemoglobina", FormatearDecimal(control.Hemoglobina, " g/dL"));
-                            AgregarFilaTabla(table, "Hb Ajustada", FormatearDecimal(control.HemoglobinaAjustada, " g/dL"));
-                            AgregarFilaTabla(table, "Diagnóstico Anemia", control.DiagnosticoAnemia ?? "-");
-                            AgregarFilaTabla(table, "Severidad", control.SeveridadAnemia ?? "-");
-                            AgregarFilaTabla(table, "Suplemento", control.SuplementoEntregado
-                                ? CoquitoSuplementacionCatalog.EtiquetaPresentacionControl(
-                                    control.Observaciones, control.NumeroSuplemento, control.TipoSuplemento)
-                                  ?? control.TipoSuplemento ?? "-"
-                                : "-");
-                            AgregarFilaTabla(table, "Dosis", FormatearDecimal(control.DosisSuplemento, " mg"));
-                            AgregarFilaTabla(table, "Vitamina A", control.VitaminaAEntregada
-                                ? CoquitoVitaminaCatalog.EtiquetaPresentacion(control.DosisVitaminaA, control.EdadMeses) ?? "Entregada"
-                                : "No entregada");
-                        });
-                    });
-
-                    col.Item().PaddingTop(12).Background(Colors.Grey.Lighten3).Padding(10).Column(section =>
-                    {
-                        section.Item().Text("DESARROLLO, VACUNAS Y SEGUIMIENTO").Bold().FontSize(12);
-                        section.Item().PaddingTop(6).Table(table =>
-                        {
-                            table.ColumnsDefinition(c =>
-                            {
-                                c.RelativeColumn();
-                                c.RelativeColumn();
-                            });
-                            AgregarFilaTabla(table, "Vacunas", control.VacunasCorresponden ?? "-");
-                            AgregarFilaTabla(table, "Vacunas Verificadas", control.VacunasVerificadas ? "Sí" : "No");
-                            AgregarFilaTabla(table, "Vigilancia Desarrollo", control.ResultadoVigilanciaDesarrollo ?? "-");
-                            AgregarFilaTabla(table, "Tamizaje EDI", control.ResultadoTamizajeEDI ?? "-");
-                            AgregarFilaTabla(table, "Requiere ATD", control.RequiereATD ? "Sí" : "No");
-                            AgregarFilaTabla(table, "Próximo Control", control.FechaProximoControl?.ToString("dd/MM/yyyy") ?? "-");
-                            AgregarFilaTabla(table, "Motivo Próximo", control.MotivoProximoControl ?? "-");
-                            AgregarFilaTabla(table, "Registrado por", control.UsuarioRegistro ?? "-");
-                        });
-                    });
-
-                    if (!string.IsNullOrWhiteSpace(control.Observaciones) || !string.IsNullOrWhiteSpace(control.Recomendaciones))
-                    {
-                        col.Item().PaddingTop(12).Column(section =>
-                        {
-                            if (!string.IsNullOrWhiteSpace(control.Observaciones))
-                            {
-                                section.Item().Text("Observaciones:").Bold();
-                                section.Item().Text(control.Observaciones);
-                            }
-                            if (!string.IsNullOrWhiteSpace(control.Recomendaciones))
-                            {
-                                section.Item().PaddingTop(6).Text("Recomendaciones:").Bold();
-                                section.Item().Text(control.Recomendaciones);
-                            }
-                        });
-                    }
-                });
-
-                page.Footer().AlignCenter().Text(text =>
-                {
-                    text.Span("Página ");
-                    text.CurrentPageNumber();
-                    text.Span(" de ");
-                    text.TotalPages();
-                });
-            });
-        });
-
-        return document.GeneratePdf();
-    }
-
-    private static void AgregarFilaTabla(TableDescriptor table, string etiqueta, string valor)
-    {
-        table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4)
-            .Text(etiqueta).SemiBold();
-        table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4)
-            .Text(valor);
-    }
-
-    private static string FormatearDecimal(decimal? valor, string sufijo)
-    {
-        return valor.HasValue ? $"{valor.Value:0.##}{sufijo}" : "-";
+        return ReportePdfPluginLoader.Generar(dto);
     }
 }

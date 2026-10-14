@@ -23,4 +23,6 @@ public class HisPersonalStaging
 
     public int IdEstablecimiento { get; set; }
     public int IdProfesion { get; set; }
+
+    public int? IdWorkspace { get; set; }
 }

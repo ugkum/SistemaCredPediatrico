@@ -3,9 +3,10 @@ using System.Globalization;
 namespace SistemaCredPediatrico.Helpers;
 
 /// <summary>
-/// Esquema de vacunación COQUITO / SYMAD.
-/// En nominal HIS: todas las vacunas pediátricas van en lote <c>ACT</c>;
-/// la antirrábica (90675) es la única que puede registrarse en cualquier lote.
+/// Esquema de vacunación COQUITO / SYMAD (módulo Seguimiento Vacunas).
+/// En nominal HIS las vacunas del módulo aparte suelen ir con lote <c>ACT</c>.
+/// Antirrábica (90675) puede registrarse en cualquier lote.
+/// No se auditan en Calidad de datos CRED.
 /// </summary>
 public static class CoquitoVacunaCatalog
 {
@@ -22,7 +23,6 @@ public static class CoquitoVacunaCatalog
         !string.IsNullOrWhiteSpace(codigo) &&
         (HisCredMapper.EsVacuna(codigo.Trim()) || EsAntirrabica(codigo));
 
-    /// <summary>Lote válido para la vacuna según COQUITO (ACT o cualquiera si es 90675).</summary>
     public static bool EsLoteValido(string? codigoItem, string? codigoLote)
     {
         if (!EsCodigoVacuna(codigoItem)) return false;
@@ -30,14 +30,12 @@ public static class CoquitoVacunaCatalog
         return string.Equals(NormalizarLote(codigoLote), LoteEsquemaPediatrico, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Incluir fila nominal en seguimiento/import de vacunas.</summary>
     public static bool IncluirNominal(string? codigoItem, string? codigoLote) =>
         EsCodigoVacuna(codigoItem) && EsLoteValido(codigoItem, codigoLote);
 
     public static string? NormalizarLote(string? codigoLote) =>
         string.IsNullOrWhiteSpace(codigoLote) ? null : codigoLote.Trim().ToUpperInvariant();
 
-    /// <summary>Valor de celda: tal cual Valor_Lab del HIS (sin normalizar).</summary>
     public static string EtiquetaCelda(string? valorLab, int? idDosis = null)
     {
         if (!string.IsNullOrWhiteSpace(valorLab)) return valorLab.Trim();

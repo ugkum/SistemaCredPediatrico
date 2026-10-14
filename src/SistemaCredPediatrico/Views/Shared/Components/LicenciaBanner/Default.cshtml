@@ -1,0 +1,15 @@
+@model SistemaCredPediatrico.Models.ViewModels.LicenciaAccesoVm
+@if (Model?.MensajeBanner != null)
+{
+    var cls = Model.NivelBanner switch
+    {
+        "danger" => "alert-danger",
+        "warning" => "alert-warning",
+        _ => "alert-info"
+    };
+    <div class="alert @cls alert-dismissible fade show mb-0 rounded-0 border-0 licencia-banner" role="alert">
+        <i class="fas fa-id-card mr-2"></i>
+        <strong>UGKUM INNOVA</strong> — @Model.MensajeBanner
+        <button type="button" class="close" data-dismiss="alert" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+    </div>
+}

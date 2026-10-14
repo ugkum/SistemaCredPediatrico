@@ -7,11 +7,11 @@
 
 param(
     [Parameter(Mandatory = $true)]
-    [string]$AppName,
-    [Parameter(Mandatory = $true)]
     [string]$User,
     [Parameter(Mandatory = $true)]
     [string]$Password,
+    [string]$ScmHost = "sistemacredpediatrico-cccmaefyddenbzf3.scm.centralus-01.azurewebsites.net",
+    [string]$AppUrl = "https://sistemacredpediatrico-cccmaefyddenbzf3.centralus-01.azurewebsites.net",
     [string]$ZipPath = ""
 )
 
@@ -29,7 +29,7 @@ if (-not (Test-Path $ZipPath)) {
 $zipMb = [math]::Round((Get-Item $ZipPath).Length / 1MB, 1)
 Write-Host "Subiendo $ZipPath ($zipMb MB)..." -ForegroundColor Cyan
 
-$uri = "https://$AppName.scm.azurewebsites.net/api/zipdeploy?isAsync=true"
+$uri = "https://$ScmHost/api/zipdeploy?isAsync=true"
 $pair = "${User}:${Password}"
 $bytes = [System.Text.Encoding]::ASCII.GetBytes($pair)
 $base64 = [System.Convert]::ToBase64String($bytes)
@@ -41,14 +41,14 @@ try {
     Write-Host "OK — despliegue iniciado." -ForegroundColor Green
     if ($resp.id) { Write-Host "Job id: $($resp.id)" }
     Write-Host ""
-    Write-Host "Espere 1-2 min y abra: https://$AppName.azurewebsites.net" -ForegroundColor Cyan
-    Write-Host "Si falla, revise Registro de transmisión en el portal." -ForegroundColor Yellow
+    Write-Host "Espere 1-2 min y abra: $AppUrl" -ForegroundColor Cyan
+    Write-Host "ZipDeployUI: https://$ScmHost/ZipDeployUI" -ForegroundColor Cyan
 }
 catch {
     Write-Host "ERROR al subir:" -ForegroundColor Red
     Write-Host $_.Exception.Message
     Write-Host ""
     Write-Host "Alternativa manual:" -ForegroundColor Yellow
-    Write-Host "  https://$AppName.scm.azurewebsites.net/ZipDeployUI"
+    Write-Host "  https://$ScmHost/ZipDeployUI"
     exit 1
 }

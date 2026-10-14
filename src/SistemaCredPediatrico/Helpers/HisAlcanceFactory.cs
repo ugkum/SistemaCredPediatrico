@@ -7,6 +7,21 @@ public static class HisAlcanceFactory
 {
     public static HisAlcance DesdeUsuario(ApplicationUser user, string? rol)
     {
+        if (rol == "SuperAdmin")
+            return new HisAlcance { Rol = rol ?? "SuperAdmin" };
+
+        if (rol == "Profesional")
+        {
+            return new HisAlcance
+            {
+                Rol = rol,
+                IdWorkspace = user.IdWorkspace,
+                IdRed = user.IdRed,
+                IdMicrored = user.IdMicrored,
+                IdIpress = user.IdIpress
+            };
+        }
+
         var alcance = new HisAlcance
         {
             Rol = rol ?? string.Empty,
@@ -15,19 +30,10 @@ public static class HisAlcanceFactory
             IdIpress = user.IdIpress
         };
 
-        if (alcance.EsSuperAdmin)
-            return new HisAlcance { Rol = rol ?? "SuperAdmin" };
-
         if (rol == "Informatica")
-            return new HisAlcance
-            {
-                Rol = rol,
-                IdRed = user.IdRed,
-                IdMicrored = user.IdMicrored,
-                IdIpress = user.IdIpress
-            };
+            return alcance;
 
-        if (rol == "JefeRed")
+        if (rol is "Enterprise" or "JefeRed" or "ConsultaUgel")
             return new HisAlcance { Rol = rol, IdRed = user.IdRed };
 
         if (rol == "JefeMicrored")

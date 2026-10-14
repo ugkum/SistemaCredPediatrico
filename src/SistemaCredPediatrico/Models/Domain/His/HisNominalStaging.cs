@@ -76,4 +76,7 @@ public class HisNominalStaging
     public string? CondicionGestante { get; set; }
 
     public bool Procesado { get; set; }
+
+    /// <summary>Null = carga enterprise (red/IPRESS). Con valor = workspace Profesional.</summary>
+    public int? IdWorkspace { get; set; }
 }

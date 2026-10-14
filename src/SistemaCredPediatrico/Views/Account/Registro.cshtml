@@ -1,0 +1,100 @@
+@using SistemaCredPediatrico.Helpers
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Elegir plan | @AppBranding.NombreSistema</title>
+    <link rel="stylesheet" href="~/AdminLTE/plugins/fontawesome-free/css/all.min.css" />
+    <link rel="stylesheet" href="~/css/login.css" asp-append-version="true" />
+</head>
+<body class="login-split login-split--register">
+
+<header class="login-split__header">
+    <a asp-action="Login" asp-controller="Account" class="login-split__header-brand">
+        <div class="login-split__logo"><i class="fas fa-heartbeat"></i></div>
+        <div>
+            <p class="login-split__header-title">@AppBranding.Empresa</p>
+            <p class="login-split__header-sub">Elegir plan</p>
+        </div>
+    </a>
+    <div class="login-split__header-actions">
+        <a asp-action="Login" asp-controller="Account" class="login-split__header-cta login-split__header-cta--ghost">
+            <i class="fas fa-sign-in-alt"></i> Iniciar sesión
+        </a>
+    </div>
+</header>
+
+<div class="registro-page">
+    <div class="registro-page__hero">
+        @if (!string.IsNullOrWhiteSpace(ViewBag.AuthInfo as string))
+        {
+            <div class="login-split__alert login-split__alert--info" style="max-width:640px;margin:0 auto 1rem;">
+                <i class="fas fa-info-circle"></i> @ViewBag.AuthInfo
+                @if (!string.IsNullOrWhiteSpace(ViewBag.GoogleEmail as string))
+                {
+                    <span> — <strong>@ViewBag.GoogleEmail</strong></span>
+                }
+            </div>
+        }
+        <div class="login-split__pill-row" style="justify-content:center;margin-bottom:1rem;">
+            <span class="login-split__pill login-split__pill--hot">30 días gratis</span>
+            <span class="login-split__pill">Sin tarjeta</span>
+            <span class="login-split__pill">Self-service</span>
+        </div>
+        <h2>Empiece hoy — usted manda su plataforma</h2>
+        <p>
+            Seguimiento CRED, convenio FED, vacunas, anemia y suplementación.
+            Elija el plan que corresponde a su rol y regístrese en minutos.
+        </p>
+    </div>
+
+    <div class="plan-grid">
+        <article class="plan-card plan-card--pro">
+            <img src="~/img/marketing/hero-profesional.png" alt="Enfermera feliz con plan Profesional" asp-append-version="true" />
+            <div class="plan-card__body">
+                <h3><i class="fas fa-user-nurse" style="color:var(--auth-emerald)"></i> Profesional</h3>
+                <p class="plan-card__tag">Enfermera, obstetra o informático de un centro</p>
+                <div class="price">S/ 10<small>/mes</small></div>
+                <ul>
+                    <li>Espacio <strong>privado</strong> — su nominal no se cruza con otros</li>
+                    <li>Import HIS, calidad COQUITO, vacunas ACT</li>
+                    <li>Convenio FED y export trama</li>
+                    <li>Calendario y seguimiento anemia / supl.</li>
+                    <li><strong>30 días de prueba incluidos</strong></li>
+                </ul>
+                <a asp-action="RegistroProfesional" class="btn-plan">
+                    <i class="fas fa-rocket"></i> Registrarme Profesional
+                </a>
+            </div>
+        </article>
+
+        <article class="plan-card plan-card--ent">
+            <img src="~/img/marketing/hero-enterprise.png" alt="Equipo de red feliz con plan Enterprise" asp-append-version="true" />
+            <div class="plan-card__body">
+                <h3><i class="fas fa-hospital" style="color:var(--auth-blue)"></i> Enterprise</h3>
+                <p class="plan-card__tag">Red, DIRESA, jefe de red o equipo institucional</p>
+                <div class="price">A medida</div>
+                <ul>
+                    <li>Toda la <strong>red</strong>: microredes, IPRESS y usuarios</li>
+                    <li>Producción informática, indicadores, licencias</li>
+                    <li>Convenio FED institucional</li>
+                    <li>Dashboard para jefes e informática</li>
+                    <li><strong>30 días de prueba incluidos</strong></li>
+                </ul>
+                <a asp-action="RegistroEnterprise" class="btn-plan">
+                    <i class="fas fa-building"></i> Registrarme Enterprise
+                </a>
+            </div>
+        </article>
+    </div>
+
+    <p class="login-split__footer-note mt-3">
+        ¿Ya tiene cuenta? <a asp-action="Login" asp-controller="Account">Iniciar sesión</a>
+    </p>
+</div>
+</body>
+</html>

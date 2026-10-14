@@ -28,7 +28,6 @@ public class CalidadResumenVm
     public int TotalObservaciones { get; set; }
     public int TotalCitas { get; set; }
     public List<CalidadResumenCategoriaVm> PorCategoria { get; set; } = new();
-    public List<CalidadResumenErrorVm> TopErrores { get; set; } = new();
 }
 
 public class CalidadResumenCategoriaVm
@@ -36,15 +35,6 @@ public class CalidadResumenCategoriaVm
     public string Categoria { get; set; } = "";
     public string CategoriaLabel { get; set; } = "";
     public int Cantidad { get; set; }
-}
-
-public class CalidadResumenErrorVm
-{
-    public string Codigo { get; set; } = "";
-    public string Mensaje { get; set; } = "";
-    public string Categoria { get; set; } = "";
-    public int Cantidad { get; set; }
-    public string? EsperadoCoquito { get; set; }
 }
 
 public class CalidadObservacionVm
@@ -84,4 +74,4 @@ public class CalidadAnalisisVm
     public CalidadResumenVm Resumen { get; set; } = new();
     public CalidadObservacionesPaginaVm Observaciones { get; set; } = new();
 }
-
+

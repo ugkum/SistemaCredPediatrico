@@ -80,6 +80,14 @@ public class GestionOrganizacionApiController : ControllerBase
         return Ok(lista.Select(m => new { id = m.IdMicrored, nombre = m.Nombre, idRed = m.IdRed }));
     }
 
+    [HttpGet("ipress-opciones")]
+    public async Task<IActionResult> IpressOpciones(int? idMicrored = null)
+    {
+        if (!idMicrored.HasValue) return Ok(Array.Empty<object>());
+        var lista = await _orgService.ListarIpressAsync(idMicrored.Value);
+        return Ok(lista.Select(i => new { id = i.IdIpress, nombre = i.Nombre, idMicrored = i.IdMicrored }));
+    }
+
     [HttpPost("redes/{id}/eliminar")]
     [Authorize(Roles = "SuperAdmin")]
     public async Task<IActionResult> EliminarRed(int id)

@@ -18,6 +18,7 @@ export function UsuariosConsole() {
   const [filtroActivo, setFiltroActivo] = useState<'todos' | 'activos' | 'inactivos'>('todos');
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+  const [claveModal, setClaveModal] = useState<{ nombre: string; email: string; clave: string } | null>(null);
 
   useEffect(() => {
     gestionApi.usuarios.contexto().then(setCtx).catch(() => {});
@@ -67,9 +68,39 @@ export function UsuariosConsole() {
     }
   };
 
+  const restablecerClave = async (u: UsuarioFila) => {
+    if (!confirm(`¿Generar nueva clave para ${u.apellido}, ${u.nombre}?`)) return;
+    try {
+      const r = await gestionApi.usuarios.restablecerClave(u.id);
+      if (r.correoEnviado) {
+        setToast({ type: 'ok', msg: r.avisoCorreo ?? 'Nueva clave enviada por correo.' });
+      } else if (r.passwordTemporal) {
+        setClaveModal({ nombre: `${u.apellido}, ${u.nombre}`, email: u.email, clave: r.passwordTemporal });
+      } else {
+        setToast({ type: 'ok', msg: r.mensaje });
+      }
+    } catch (e) {
+      setToast({ type: 'err', msg: e instanceof Error ? e.message : 'Error' });
+    }
+  };
+
   return (
     <div className="cred-shell">
       {toast && <Toast type={toast.type} message={toast.msg} />}
+
+      {claveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-lg border-2 border-amber-300 bg-white p-4 shadow-lg space-y-2">
+            <p className="text-sm font-semibold text-amber-900">Nueva clave temporal</p>
+            <p className="text-[11px] text-slate-600">{claveModal.nombre} · {claveModal.email}</p>
+            <p className="font-mono text-base font-bold text-slate-900 select-all break-all">{claveModal.clave}</p>
+            <p className="text-[11px] text-slate-500">Copie y comparta esta clave. El correo no está configurado en Azure.</p>
+            <button type="button" className="cred-btn-primary w-full" onClick={() => setClaveModal(null)}>
+              Entendido
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="cred-panel cred-panel-pad">
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -182,6 +213,13 @@ export function UsuariosConsole() {
                       <a href={`/Usuario/Editar?id=${u.id}`} className="cred-btn-ghost px-1.5 py-0.5">
                         Editar
                       </a>
+                      <button
+                        type="button"
+                        className="cred-btn-ghost text-blue-700"
+                        onClick={() => restablecerClave(u)}
+                      >
+                        Nueva clave
+                      </button>
                       <button
                         type="button"
                         className={u.activo ? 'cred-btn-ghost text-amber-700' : 'cred-btn-ghost text-emerald-700'}

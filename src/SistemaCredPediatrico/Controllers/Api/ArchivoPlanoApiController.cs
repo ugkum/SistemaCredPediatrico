@@ -9,7 +9,7 @@ using SistemaCredPediatrico.Services.Interfaces;
 
 namespace SistemaCredPediatrico.Controllers.Api;
 
-[Authorize(Roles = "Informatica,JefeRed,JefeMicrored,Enfermero,Tecnico")]
+[Authorize(Roles = "ConsultaUgel,Informatica,JefeRed,JefeMicrored,Enfermero,Tecnico,Profesional,Enterprise")]
 [ApiController]
 [Route("api/cred/archivo-plano")]
 public class ArchivoPlanoApiController : ControllerBase
@@ -92,7 +92,7 @@ public class ArchivoPlanoApiController : ControllerBase
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return;
 
-        if (rol == "JefeRed" && user.IdRed.HasValue)
+        if (rol is "JefeRed" or "ConsultaUgel" && user.IdRed.HasValue)
         {
             var microredes = await _organizacionService.ListarMicroredesAsync(user.IdRed.Value);
             vm.Microredes = microredes.Select(m => new SeguimientoOrgItemVm { Id = m.IdMicrored, Nombre = m.Nombre }).ToList();

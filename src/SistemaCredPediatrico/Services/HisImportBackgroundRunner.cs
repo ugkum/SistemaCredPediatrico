@@ -13,6 +13,7 @@ public class HisImportJobRequest
     public int? IdIpressDefault { get; set; }
     public int? IdRed { get; set; }
     public int? IdMicrored { get; set; }
+    public int? IdWorkspace { get; set; }
     public string? Rol { get; set; }
     public string? Usuario { get; set; }
     public string? TipoCarga { get; set; }

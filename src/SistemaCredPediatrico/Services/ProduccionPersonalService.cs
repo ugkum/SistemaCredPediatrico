@@ -240,12 +240,12 @@ public class ProduccionPersonalService : IProduccionPersonalService
                     Etiqueta = $"Sem {g.Key.SemanaAnio}",
                     Total = g.Count()
                 }).ToList(),
-            "turno" when esRegistrador => ProduccionTurnoHelper.Turnos
+            "turno" when esRegistrador => ProduccionTurnoHelper.TurnosSimple
                 .Select(t => new ProduccionSerieVm
                 {
                     Clave = t.Clave,
                     Etiqueta = t.Etiqueta,
-                    Total = lista.Count(a => ProduccionTurnoHelper.Clasificar(a.FechaRegistro) == t.Clave)
+                    Total = lista.Count(a => ProduccionTurnoHelper.ClasificarSimple(a.FechaRegistro) == t.Clave)
                 }).ToList(),
             _ => lista.GroupBy(a => FechaClave(a).Date)
                 .OrderBy(g => g.Key)
@@ -292,6 +292,40 @@ public class ProduccionPersonalService : IProduccionPersonalService
                     : [])
                 .OrderByDescending(x => x.Total)
                 .ToList();
+
+            vm.PorTurnoSimple = ProduccionTurnoHelper.TurnosSimple
+                .Select(t =>
+                {
+                    var cnt = lista.Count(a => ProduccionTurnoHelper.ClasificarSimple(a.FechaRegistro) == t.Clave);
+                    return new ProduccionAgrupacionVm
+                    {
+                        Clave = t.Clave,
+                        Etiqueta = t.Etiqueta,
+                        Total = cnt,
+                        Porcentaje = total > 0 ? Math.Round((decimal)cnt / total * 100, 1) : 0
+                    };
+                })
+                .OrderByDescending(x => x.Total)
+                .ToList();
+
+            vm.PorDiaSemana = Enumerable.Range(0, 7)
+                .Select(dow =>
+                {
+                    var cnt = lista.Count(a => (int)FechaClave(a).DayOfWeek == dow);
+                    return new ProduccionAgrupacionVm
+                    {
+                        Clave = dow.ToString(),
+                        Etiqueta = ProduccionTurnoHelper.DiaSemanaLabel((DayOfWeek)dow),
+                        Total = cnt,
+                        Porcentaje = total > 0 ? Math.Round((decimal)cnt / total * 100, 1) : 0
+                    };
+                })
+                .Where(x => x.Total > 0)
+                .OrderByDescending(x => x.Total)
+                .ToList();
+
+            vm.MatrizActorDia = ConstruirMatrizActorDia(lista, ActorNombre, ActorId, FechaClave, desde, hasta);
+            vm.MatrizActorIpress = ConstruirMatrizActorIpress(lista, ActorNombre, ActorId, a => a.NombreIpress ?? "—");
         }
 
         if (vistaRol is "microred" or "red" or "informatica")
@@ -500,6 +534,76 @@ public class ProduccionPersonalService : IProduccionPersonalService
 
         if (dirty)
             await _context.SaveChangesAsync();
+    }
+
+    private static ProduccionMatrizVm ConstruirMatrizActorDia(
+        List<AtencionProduccion> lista,
+        Func<AtencionProduccion, string> actorNombre,
+        Func<AtencionProduccion, long> actorId,
+        Func<AtencionProduccion, DateTime> fechaClave,
+        DateTime desde,
+        DateTime hasta)
+    {
+        var fechas = new List<DateTime>();
+        for (var d = desde.Date; d <= hasta.Date; d = d.AddDays(1))
+            fechas.Add(d);
+
+        var mismoMes = desde.Year == hasta.Year && desde.Month == hasta.Month;
+        var columnas = fechas
+            .Select(f => mismoMes ? f.Day.ToString() : f.ToString("dd/MM"))
+            .ToList();
+
+        var filas = lista
+            .GroupBy(actorId)
+            .Select(g =>
+            {
+                var first = g.First();
+                var porFecha = g.GroupBy(a => fechaClave(a).Date).ToDictionary(x => x.Key, x => x.Count());
+                return new ProduccionMatrizFilaVm
+                {
+                    Actor = actorNombre(first),
+                    Total = g.Count(),
+                    Valores = fechas.Select(f => porFecha.TryGetValue(f, out var n) ? n : 0).ToList()
+                };
+            })
+            .OrderByDescending(f => f.Total)
+            .Take(15)
+            .ToList();
+
+        return new ProduccionMatrizVm { Columnas = columnas, Filas = filas };
+    }
+
+    private static ProduccionMatrizVm ConstruirMatrizActorIpress(
+        List<AtencionProduccion> lista,
+        Func<AtencionProduccion, string> actorNombre,
+        Func<AtencionProduccion, long> actorId,
+        Func<AtencionProduccion, string> ipressLabel)
+    {
+        var topIpress = lista
+            .GroupBy(a => ipressLabel(a))
+            .OrderByDescending(g => g.Count())
+            .Take(12)
+            .Select(g => g.Key)
+            .ToList();
+
+        var filas = lista
+            .GroupBy(actorId)
+            .Select(g =>
+            {
+                var first = g.First();
+                var porIpress = g.GroupBy(ipressLabel).ToDictionary(x => x.Key, x => x.Count());
+                return new ProduccionMatrizFilaVm
+                {
+                    Actor = actorNombre(first),
+                    Total = g.Count(),
+                    Valores = topIpress.Select(ip => porIpress.TryGetValue(ip, out var n) ? n : 0).ToList()
+                };
+            })
+            .OrderByDescending(f => f.Total)
+            .Take(15)
+            .ToList();
+
+        return new ProduccionMatrizVm { Columnas = topIpress, Filas = filas };
     }
 
     private static List<ProduccionAgrupacionVm> Agrupar<TKey>(

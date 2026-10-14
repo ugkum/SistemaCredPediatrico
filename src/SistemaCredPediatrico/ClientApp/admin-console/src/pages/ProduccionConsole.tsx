@@ -5,7 +5,7 @@ import { MetricStrip } from '../components/MetricStrip';
 import { TabBar } from '../components/TabBar';
 import { Toast } from '../components/Toast';
 import { WhatsAppShareMenu } from '../components/WhatsAppShareMenu';
-import type { ProduccionDashboard } from '../types';
+import type { ProduccionDashboard, ProduccionMatriz } from '../types';
 import { alcanceLabel, reporteProduccion } from '../utils/reporteBuilders';
 
 const TABS = [
@@ -20,7 +20,7 @@ const MESES = [
 
 export function ProduccionConsole() {
   const hoy = new Date();
-  const [tab, setTab] = useState<ProduccionTipo>('personal');
+  const [tab, setTab] = useState<ProduccionTipo>('registrador');
   const [data, setData] = useState<ProduccionDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -131,6 +131,11 @@ export function ProduccionConsole() {
             <p className="text-[11px] text-slate-500">
               {data?.periodoTexto ?? '…'} · Id_Cita único · Id_Correlativo = 1
             </p>
+            {tab === 'registrador' && (
+              <p className="mt-1 text-[10px] font-medium text-emerald-700">
+                Turnos informática (Mañana 8–13 · Tarde 15–18 · Extra) · matrices Power BI
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <WhatsAppShareMenu options={opcionesWhatsApp} disabled={loading || !data} />
@@ -245,7 +250,7 @@ export function ProduccionConsole() {
             <div className="cred-split">
               <div className="cred-panel cred-panel-pad cred-split-col">
                 <p className="cred-section-title">
-                  {granularidad === 'turno' ? 'Digitaciones por turno (hora registro)' : 'Tendencia'}
+                  {granularidad === 'turno' ? 'Digitaciones por turno (Mañana / Tarde / Extra)' : 'Tendencia'}
                 </p>
                 {granularidad === 'turno' ? (
                   <ChartBar data={serieChart} />
@@ -260,19 +265,86 @@ export function ProduccionConsole() {
               </div>
             </div>
 
-            {tab === 'registrador' && data.porTurno.length > 0 && granularidad !== 'turno' && (
-              <div className="cred-panel cred-panel-pad">
-                <p className="cred-section-title">Turnos de digitación (Fecha_Registro)</p>
-                <div className="mb-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-5">
-                  {data.turnosLeyenda.map((t) => (
-                    <div key={t.clave} className="rounded border border-slate-100 bg-slate-50 px-2 py-1 text-[10px]">
-                      <span className="font-medium text-slate-700">{t.etiqueta}</span>
-                      <span className="block text-slate-400">{t.horario}</span>
-                    </div>
-                  ))}
+            {tab === 'registrador' && granularidad !== 'turno' && (
+              <div className="cred-panel cred-panel-pad space-y-3">
+                {data.totalAtenciones === 0 ? (
+                  <p className="text-[11px] text-amber-700">
+                    Sin digitaciones en el periodo. Importe nominal HIS y pulse <strong>Sincronizar</strong>.
+                  </p>
+                ) : null}
+                <div>
+                  <p className="cred-section-title">Turnos informática — resumen (Mañana / Tarde / Extra)</p>
+                  <div className="mb-2 grid gap-1 sm:grid-cols-3">
+                    {(data.turnosSimpleLeyenda ?? []).map((t) => (
+                      <div key={t.clave} className="rounded border border-emerald-100 bg-emerald-50/50 px-2 py-1 text-[10px]">
+                        <span className="font-medium text-emerald-800">{t.etiqueta}</span>
+                        <span className="block text-emerald-600">{t.horario}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {(data.porTurnoSimple ?? []).some((x) => x.total > 0) ? (
+                    <ChartBar
+                      data={(data.porTurnoSimple ?? []).map((x) => ({ label: x.etiqueta, valor: x.total }))}
+                      horizontal
+                    />
+                  ) : (
+                    <p className="text-[10px] text-slate-400">Sin datos de turno — verifique Fecha_Registro en el nominal.</p>
+                  )}
                 </div>
-                <ChartBar data={data.porTurno.map((x) => ({ label: x.etiqueta, valor: x.total }))} horizontal />
+
+                <div>
+                  <p className="cred-section-title">Detalle por franja (Power BI)</p>
+                  <div className="mb-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-5">
+                    {data.turnosLeyenda.map((t) => (
+                      <div key={t.clave} className="rounded border border-slate-100 bg-slate-50 px-2 py-1 text-[10px]">
+                        <span className="font-medium text-slate-700">{t.etiqueta}</span>
+                        <span className="block text-slate-400">{t.horario}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {data.porTurno.some((x) => x.total > 0) ? (
+                    <ChartBar data={data.porTurno.map((x) => ({ label: x.etiqueta, valor: x.total }))} horizontal />
+                  ) : (
+                    <p className="text-[10px] text-slate-400">Las 5 franjas horarias aparecen cuando hay digitaciones con hora de registro.</p>
+                  )}
+                </div>
               </div>
+            )}
+
+            {tab === 'registrador' && (
+              <div className="cred-panel cred-panel-pad">
+                <p className="cred-section-title">Producción por día de la semana</p>
+                {(data.porDiaSemana?.length ?? 0) > 0 ? (
+                  <ChartBar
+                    data={data.porDiaSemana.map((x) => ({ label: x.etiqueta, valor: x.total }))}
+                    horizontal
+                  />
+                ) : (
+                  <p className="text-[10px] text-slate-400">Sin datos por día de semana en el periodo seleccionado.</p>
+                )}
+              </div>
+            )}
+
+            {tab === 'registrador' && data.matrizActorDia && (
+              data.matrizActorDia.filas.length > 0 ? (
+                <MatrizProduccion titulo="Matriz personal × día del periodo" matriz={data.matrizActorDia} />
+              ) : (
+                <div className="cred-panel cred-panel-pad">
+                  <p className="cred-section-title">Matriz personal × día del periodo</p>
+                  <p className="text-[10px] text-slate-400">Aparece cuando hay registradores con digitaciones en el mes.</p>
+                </div>
+              )
+            )}
+
+            {tab === 'registrador' && data.matrizActorIpress && (
+              data.matrizActorIpress.filas.length > 0 ? (
+                <MatrizProduccion titulo="Matriz personal × establecimiento (IPRESS)" matriz={data.matrizActorIpress} />
+              ) : (
+                <div className="cred-panel cred-panel-pad">
+                  <p className="cred-section-title">Matriz personal × establecimiento (IPRESS)</p>
+                  <p className="text-[10px] text-slate-400">Aparece cuando hay digitaciones repartidas en varios establecimientos.</p>
+                </div>
+              )
             )}
 
             <div className="cred-split">
@@ -330,12 +402,53 @@ export function ProduccionConsole() {
               </div>
               <p className="mt-2 text-[10px] text-slate-400">
                 {tab === 'registrador'
-                  ? 'Registrador: conteo por Id_Cita (cabecera nominal). Turnos según Fecha_Registro HIS.'
+                  ? 'Registrador: conteo por Id_Cita. Turnos según Fecha_Registro — Mañana 8–13h, Tarde 15–18h, Extra resto.'
                   : 'Personal: atenciones por Id_Cita con Id_Correlativo = 1 (fecha de atención).'}
               </p>
             </div>
           </>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+function MatrizProduccion({ titulo, matriz }: { titulo: string; matriz: ProduccionMatriz }) {
+  const max = Math.max(1, ...matriz.filas.flatMap((f) => f.valores));
+  return (
+    <div className="cred-panel cred-panel-pad">
+      <p className="cred-section-title">{titulo}</p>
+      <div className="cred-scroll overflow-x-auto" style={{ maxHeight: '420px' }}>
+        <table className="cred-table cred-table-dense min-w-max text-[10px]">
+          <thead>
+            <tr>
+              <th className="sticky left-0 z-10 bg-white">Personal</th>
+              {matriz.columnas.map((c) => (
+                <th key={c} className="px-1 text-center tabular-nums">{c}</th>
+              ))}
+              <th className="text-center">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {matriz.filas.map((f) => (
+              <tr key={f.actor}>
+                <td className="sticky left-0 z-10 max-w-[10rem] truncate bg-white font-medium">{f.actor}</td>
+                {f.valores.map((v, i) => (
+                  <td
+                    key={`${f.actor}-${i}`}
+                    className="px-1 text-center tabular-nums"
+                    style={{
+                      backgroundColor: v > 0 ? `rgba(37, 99, 235, ${0.08 + (v / max) * 0.55})` : undefined
+                    }}
+                  >
+                    {v || '—'}
+                  </td>
+                ))}
+                <td className="text-center font-semibold tabular-nums">{f.total}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

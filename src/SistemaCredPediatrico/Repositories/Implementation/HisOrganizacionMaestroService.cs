@@ -48,81 +48,136 @@ public class HisOrganizacionMaestroService : IHisOrganizacionMaestroService
             .ToListAsync();
     }
 
-    public async Task<(int Redes, int Microredes, int Ipress)> SincronizarEstructuraDesdeMaestroAsync()
+    public async Task<(int Redes, int Microredes, int Ipress)> SincronizarEstructuraDesdeMaestroAsync(int batchSize = 500)
     {
         var establecimientos = await _context.HisEstablecimientos
             .Where(e => e.Red != null && e.Red != "" && e.Red != "NO PERTENECE A NINGUNA RED")
             .ToListAsync();
 
+        var redesPorNombre = await _context.Redes.ToDictionaryAsync(r => r.Nombre);
+        var microPorClave = await _context.Microredes.ToDictionaryAsync(m => (m.IdRed, m.Nombre));
+
+        var ipressPorHis = await _context.IpressList
+            .Where(i => i.HisIdEstablecimiento != null)
+            .ToDictionaryAsync(i => i.HisIdEstablecimiento!.Value);
+
+        var ipressPorRenipress = new Dictionary<string, Ipress>();
+        foreach (var ip in await _context.IpressList
+                     .Where(i => i.CodigoRenipress != null && i.CodigoRenipress != "")
+                     .ToListAsync())
+        {
+            ipressPorRenipress.TryAdd(ip.CodigoRenipress!, ip);
+        }
+
         int redes = 0, micros = 0, ipress = 0;
 
-        var gruposRed = establecimientos
-            .GroupBy(e => new { e.Disa, e.Red, e.Departamento, e.Provincia, e.Distrito })
+        var redKeys = establecimientos
+            .Select(e => new
+            {
+                Nombre = e.Red!,
+                e.Disa,
+                e.Departamento,
+                e.Provincia,
+                e.Distrito
+            })
+            .DistinctBy(x => x.Nombre)
             .ToList();
 
-        foreach (var g in gruposRed)
+        foreach (var key in redKeys)
         {
-            var red = await _context.Redes
-                .FirstOrDefaultAsync(r => r.Nombre == g.Key.Red);
-            if (red == null)
+            if (redesPorNombre.ContainsKey(key.Nombre)) continue;
+
+            var red = new Red
             {
-                red = new Red
+                Nombre = key.Nombre,
+                Diresa = key.Disa ?? AppBranding.Empresa,
+                Region = key.Departamento ?? "",
+                Provincia = key.Provincia ?? "",
+                Distrito = key.Distrito ?? "",
+                Pais = "Perú"
+            };
+            _context.Redes.Add(red);
+            redesPorNombre[key.Nombre] = red;
+            redes++;
+        }
+
+        if (redes > 0)
+            await _context.SaveChangesAsync();
+
+        var microKeys = establecimientos
+            .Where(e => !string.IsNullOrEmpty(e.MicroRed) && e.MicroRed != "NO PERTENECE A NINGUNA MICRORED")
+            .Select(e => new { Red = e.Red!, Micro = e.MicroRed! })
+            .Distinct()
+            .ToList();
+
+        foreach (var key in microKeys)
+        {
+            if (!redesPorNombre.TryGetValue(key.Red, out var red)) continue;
+
+            var microClave = (red.IdRed, key.Micro);
+            if (microPorClave.ContainsKey(microClave)) continue;
+
+            var micro = new Microred { IdRed = red.IdRed, Nombre = key.Micro };
+            _context.Microredes.Add(micro);
+            microPorClave[microClave] = micro;
+            micros++;
+        }
+
+        if (micros > 0)
+            await _context.SaveChangesAsync();
+
+        var pendientes = 0;
+        foreach (var est in establecimientos)
+        {
+            if (string.IsNullOrEmpty(est.MicroRed) || est.MicroRed == "NO PERTENECE A NINGUNA MICRORED")
+                continue;
+            if (string.IsNullOrEmpty(est.Red)) continue;
+            if (!redesPorNombre.TryGetValue(est.Red, out var red)) continue;
+            if (!microPorClave.TryGetValue((red.IdRed, est.MicroRed), out var micro)) continue;
+
+            Ipress? ip = null;
+            if (ipressPorHis.TryGetValue(est.IdEstablecimientoHis, out var porHis))
+                ip = porHis;
+            else if (est.CodigoRenipress != null && ipressPorRenipress.TryGetValue(est.CodigoRenipress, out var porRenipress))
+                ip = porRenipress;
+
+            if (ip == null)
+            {
+                ip = new Ipress
                 {
-                    Nombre = g.Key.Red!,
-                    Diresa = g.Key.Disa ?? AppBranding.Empresa,
-                    Region = g.Key.Departamento ?? "",
-                    Provincia = g.Key.Provincia ?? "",
-                    Distrito = g.Key.Distrito ?? "",
-                    Pais = "Perú"
+                    IdMicrored = micro.IdMicrored,
+                    Nombre = est.Nombre ?? $"IPRESS {est.IdEstablecimientoHis}",
+                    CodigoRenipress = est.CodigoRenipress,
+                    HisIdEstablecimiento = est.IdEstablecimientoHis
                 };
-                _context.Redes.Add(red);
-                await _context.SaveChangesAsync();
-                redes++;
+                _context.IpressList.Add(ip);
+                ipressPorHis[est.IdEstablecimientoHis] = ip;
+                if (est.CodigoRenipress != null)
+                    ipressPorRenipress[est.CodigoRenipress] = ip;
+                ipress++;
             }
-
-            var microNombres = g
-                .Where(e => !string.IsNullOrEmpty(e.MicroRed) && e.MicroRed != "NO PERTENECE A NINGUNA MICRORED")
-                .Select(e => e.MicroRed!)
-                .Distinct();
-
-            foreach (var microNombre in microNombres)
+            else
             {
-                var micro = await _context.Microredes
-                    .FirstOrDefaultAsync(m => m.IdRed == red.IdRed && m.Nombre == microNombre);
-                if (micro == null)
-                {
-                    micro = new Microred { IdRed = red.IdRed, Nombre = microNombre };
-                    _context.Microredes.Add(micro);
-                    await _context.SaveChangesAsync();
-                    micros++;
-                }
-
-                foreach (var est in g.Where(e => e.MicroRed == microNombre))
-                {
-                    var ip = await _context.IpressList
-                        .FirstOrDefaultAsync(i => i.HisIdEstablecimiento == est.IdEstablecimientoHis
-                            || (est.CodigoRenipress != null && i.CodigoRenipress == est.CodigoRenipress));
-                    if (ip == null)
-                    {
-                        ip = new Ipress
-                        {
-                            IdMicrored = micro.IdMicrored,
-                            Nombre = est.Nombre ?? $"IPRESS {est.IdEstablecimientoHis}",
-                            CodigoRenipress = est.CodigoRenipress,
-                            HisIdEstablecimiento = est.IdEstablecimientoHis
-                        };
-                        _context.IpressList.Add(ip);
-                        ipress++;
-                    }
-                    else
-                    {
-                        ip.Nombre = est.Nombre ?? ip.Nombre;
-                        ip.CodigoRenipress ??= est.CodigoRenipress;
-                        ip.HisIdEstablecimiento ??= est.IdEstablecimientoHis;
-                        est.IdIpress = ip.IdIpress;
-                    }
-                }
+                ip.Nombre = est.Nombre ?? ip.Nombre;
+                ip.CodigoRenipress ??= est.CodigoRenipress;
+                ip.HisIdEstablecimiento ??= est.IdEstablecimientoHis;
+                ip.IdMicrored = micro.IdMicrored;
             }
+
+            pendientes++;
+            if (pendientes >= batchSize)
+            {
+                await _context.SaveChangesAsync();
+                pendientes = 0;
+            }
+        }
+
+        await _context.SaveChangesAsync();
+
+        foreach (var est in establecimientos)
+        {
+            if (ipressPorHis.TryGetValue(est.IdEstablecimientoHis, out var linked))
+                est.IdIpress = linked.IdIpress;
         }
 
         await _context.SaveChangesAsync();

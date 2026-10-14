@@ -81,20 +81,32 @@ public static class CoquitoCodCatalog
         var meses = CoquitoEdadDiagnostico.EdadMeses(f);
         var dx = CalidadCodigos.Norm(f.Dx);
 
-        // Vitamina A — 6m y 12m (COD)
-        if (CalidadCodigos.DxEq(dx, "99199.27") && meses is not (6 or 12))
+        // Vitamina A — también en paquetes CRED 1–4 años (VA1/VA2 según visita)
+        if (CalidadCodigos.DxEq(dx, "99199.27"))
         {
+            if (CoquitoCred1A4AnosCatalog.CodigoValidoEnEdad(f, dx) ||
+                CoquitoCredMenor1AnoCatalog.CodigoValidoEnEdad(f, dx) ||
+                meses is 6 or 12)
+                return true;
+
             motivo = $"VITAMINA A ({f.Dx}) en {f.EdadTexto} — según COD/COQUITO no programada en esta edad";
-            esperado = "Vitamina A: 6 meses (VA1) y 12 meses (COQUITO)";
+            esperado = "Vitamina A según paquete CRED de la edad (COQUITO)";
             return false;
         }
 
-        // Consejería lactancia / SM — típico <1 año en COD
-        if (CalidadCodigos.DxIn(dx, "99401.03", "99402.09", "99411.01", "99411.02") && meses > 12)
+        // Consejería SM / tamizaje — válida en paquetes CRED de la edad (ej. 99402.09 a los 30M)
+        if (CalidadCodigos.DxIn(dx, "99401.03", "99402.09", "99411.01", "99411.02"))
         {
-            motivo = $"CONSEJERÍA ({f.Dx}) en {f.EdadTexto} — revisar según COD (<1 año)";
-            esperado = "Consejería LM/SM programada en CRED <1 año (COD SYMAD)";
-            return false;
+            if (CoquitoCred1A4AnosCatalog.CodigoValidoEnEdad(f, dx) ||
+                CoquitoCredMenor1AnoCatalog.CodigoValidoEnEdad(f, dx))
+                return true;
+
+            if (meses > 12)
+            {
+                motivo = $"CONSEJERÍA ({f.Dx}) en {f.EdadTexto} — revisar según COD (<1 año)";
+                esperado = "Consejería LM/SM programada en CRED <1 año (COD SYMAD)";
+                return false;
+            }
         }
 
         return true;

@@ -3,13 +3,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using SistemaCredPediatrico.Helpers;
 using SistemaCredPediatrico.Models.Domain;
+using SistemaCredPediatrico.Models.Domain.His;
 using SistemaCredPediatrico.Models.ViewModels;
 using SistemaCredPediatrico.Respositories.Abstract;
 using SistemaCredPediatrico.Services;
 
 namespace SistemaCredPediatrico.Controllers;
 
-[Authorize(Roles = "Informatica,JefeRed,JefeMicrored")]
+[Authorize(Roles = "Informatica,JefeRed,JefeMicrored,Profesional,Enterprise")]
 public class ImportacionController : Controller
 {
     private readonly IHisImportService _hisImportService;
@@ -32,17 +33,26 @@ public class ImportacionController : Controller
         _userManager = userManager;
     }
 
-    [Authorize(Roles = "Informatica")]
+    [Authorize(Roles = "Informatica,Profesional")]
     public IActionResult Index(string? tab = null)
     {
         ViewBag.AdminConsoleTab = tab;
         return View();
     }
 
+    private async Task<HisImportacion> IniciarImportacionScopedAsync(ApplicationUser user, string? tipoCarga = null)
+    {
+        var alcance = await ObtenerAlcanceAsync();
+        var idWs = alcance.UsaWorkspace ? user.IdWorkspace : null;
+        return await _hisImportService.IniciarImportacionAsync(user.Email, tipoCarga, idWs);
+    }
+
     [HttpGet]
     public async Task<IActionResult> HistorialJson()
     {
-        var lista = await _hisImportService.ListarImportacionesAsync();
+        var alcance = await ObtenerAlcanceAsync();
+        var lista = await _hisImportService.ListarImportacionesAsync(
+            alcance.UsaWorkspace ? alcance.IdWorkspace : null);
         return Json(lista.Take(15).Select(h => new
         {
             h.IdImportacion,
@@ -53,8 +63,6 @@ public class ImportacionController : Controller
             h.ProgresoPorcentaje
         }));
     }
-
-    public IActionResult Dashboard() => View();
 
     [HttpGet]
     public async Task<IActionResult> ProgresoPorTipoJson(string tipo)
@@ -174,7 +182,7 @@ public class ImportacionController : Controller
         if (pendientes > 0)
             TempData["Error"] = $"Advertencia: {pendientes} establecimiento(s) sin mapear. Los pacientes de esos IPRESS no se importarán.";
 
-        var imp = await _hisImportService.IniciarImportacionAsync(user.Email);
+        var imp = await IniciarImportacionScopedAsync(user);
         var tempDir = Path.Combine(Path.GetTempPath(), "SistemaCredPediatrico", imp.IdImportacion.ToString());
         Directory.CreateDirectory(tempDir);
 
@@ -218,7 +226,7 @@ public class ImportacionController : Controller
         if (user == null) return Unauthorized();
 
         var alcance = await ObtenerAlcanceAsync();
-        var imp = await _hisImportService.IniciarImportacionAsync(user.Email, tipo);
+        var imp = await IniciarImportacionScopedAsync(user, tipo);
         var tempDir = Path.Combine(Path.GetTempPath(), "SistemaCredPediatrico", imp.IdImportacion.ToString());
         Directory.CreateDirectory(tempDir);
 
@@ -250,7 +258,7 @@ public class ImportacionController : Controller
         if (user == null) return Unauthorized();
 
         var alcance = await ObtenerAlcanceAsync();
-        var imp = await _hisImportService.IniciarImportacionAsync(user.Email, "Nominal");
+        var imp = await IniciarImportacionScopedAsync(user, "Nominal");
         var tempDir = Path.Combine(Path.GetTempPath(), "SistemaCredPediatrico", imp.IdImportacion.ToString());
         Directory.CreateDirectory(tempDir);
 
@@ -285,7 +293,7 @@ public class ImportacionController : Controller
 
         const string basePath = @"c:\HISMINSA\ArchivosPlanosMaestros";
         var alcance = await ObtenerAlcanceAsync();
-        var imp = await _hisImportService.IniciarImportacionAsync(user.Email);
+        var imp = await IniciarImportacionScopedAsync(user);
         var job = CrearJob(imp.IdImportacion, user, alcance);
         job.RutaPacientes = Path.Combine(basePath, "MAESTRO_PACIENTE.csv");
         job.RutaPersonal = Path.Combine(basePath, "MAESTRO_PERSONAL.csv");
@@ -336,6 +344,7 @@ public class ImportacionController : Controller
             IdIpressDefault = user.IdIpress,
             IdRed = alcance.IdRed,
             IdMicrored = alcance.IdMicrored,
+            IdWorkspace = alcance.UsaWorkspace ? user.IdWorkspace : null,
             Rol = alcance.Rol
         };
 }

@@ -1,0 +1,15 @@
+{
+  "Authentication": {
+    "Google": {
+      "Habilitado": true,
+      "ClientId": "SU_CLIENT_ID.apps.googleusercontent.com",
+      "ClientSecret": "SU_CLIENT_SECRET"
+    }
+  },
+  "Seed": {
+    "AdminPassword": ""
+  },
+  "Email": {
+    "Clave": "app-password-gmail-smtp"
+  }
+}

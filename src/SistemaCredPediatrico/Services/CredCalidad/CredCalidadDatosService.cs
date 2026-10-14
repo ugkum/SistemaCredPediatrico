@@ -54,27 +54,11 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
         var hoy = DateTime.Today;
 
-        var (idRed, idMicrored, idIpress) = ResolverFiltros(alcance, filtroMicrored, filtroIpress);
+        var nominalQuery = await HisNominalAlcanceHelper.FiltrarNominalAsync(
+            _context, _context.HisNominalStaging.AsNoTracking(), alcance, filtroMicrored, filtroIpress);
 
-        var estIds = await ObtenerEstablecimientosAlcanceAsync(idRed, idMicrored, idIpress);
-
-
-
-        var nominalQuery = _context.HisNominalStaging.AsNoTracking();
-
-        if (TieneAlcanceRestrictivo(idRed, idMicrored, idIpress))
-
-        {
-
-            if (estIds.Count == 0)
-
-                return new CalidadDatosContextoVm { Rol = alcance.Rol ?? "", AlcanceTexto = TextoAlcance(alcance, filtroMicrored, filtroIpress) };
-
-            nominalQuery = nominalQuery.Where(n => estIds.Contains(n.IdEstablecimiento));
-
-        }
-
-
+        if (alcance.UsaWorkspace && !await nominalQuery.AnyAsync())
+            return new CalidadDatosContextoVm { Rol = alcance.Rol ?? "", AlcanceTexto = HisNominalAlcanceHelper.TextoAlcance(alcance, filtroMicrored, filtroIpress) };
 
         var meses = await nominalQuery
 
@@ -100,7 +84,7 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
             Rol = alcance.Rol ?? "",
 
-            AlcanceTexto = TextoAlcance(alcance, filtroMicrored, filtroIpress),
+            AlcanceTexto = HisNominalAlcanceHelper.TextoAlcance(alcance, filtroMicrored, filtroIpress),
 
             MesesDisponibles = meses.Select(m => new CalidadMesDisponibleVm
 
@@ -160,7 +144,16 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
 
 
-        var cached = await ObtenerCacheEntryPorAlcanceAsync(idRed, idMicrored, idIpress, anio, mes);
+        var alcanceOrg = new HisAlcance
+        {
+            Rol = "Enterprise",
+            IdRed = idRed,
+            IdMicrored = idMicrored,
+            IdIpress = idIpress
+        };
+
+        var cached = await ObtenerCacheEntryPorAlcanceAsync(
+            alcanceOrg, idRed, idMicrored, idIpress, null, null, anio, mes);
 
 
 
@@ -256,6 +249,8 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
         var row = 2;
 
+        string? claveEsperadoPrev = null;
+
         foreach (var o in filtradas)
 
         {
@@ -264,7 +259,29 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
             hoja.Cell(row, 2).Value = o.CodigoError;
 
-            hoja.Cell(row, 3).Value = o.EsperadoCoquito ?? "";
+            var claveEsperado = $"{o.Dni}|{o.IdCita}|{o.EsperadoCoquito}";
+
+            var mostrarEsperado = o.EsperadoCoquito ?? "";
+
+            if (!string.IsNullOrEmpty(mostrarEsperado) &&
+
+                string.Equals(claveEsperado, claveEsperadoPrev, StringComparison.OrdinalIgnoreCase))
+
+            {
+
+                mostrarEsperado = "";
+
+            }
+
+            else if (!string.IsNullOrEmpty(mostrarEsperado))
+
+            {
+
+                claveEsperadoPrev = claveEsperado;
+
+            }
+
+            hoja.Cell(row, 3).Value = mostrarEsperado;
 
             hoja.Cell(row, 4).Value = o.Trazabilidad ?? "";
 
@@ -316,9 +333,9 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
     {
 
-        var (idRed, idMicrored, idIpress) = ResolverFiltros(alcance, filtroMicrored, filtroIpress);
+        var (idRed, idMicrored, idIpress) = HisNominalAlcanceHelper.ResolverFiltros(alcance, filtroMicrored, filtroIpress);
 
-        return await ObtenerCacheEntryPorAlcanceAsync(idRed, idMicrored, idIpress, anio, mes);
+        return await ObtenerCacheEntryPorAlcanceAsync(alcance, idRed, idMicrored, idIpress, filtroMicrored, filtroIpress, anio, mes);
 
     }
 
@@ -326,11 +343,12 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
     private async Task<CalidadCacheEntry> ObtenerCacheEntryPorAlcanceAsync(
 
-        int? idRed, int? idMicrored, int? idIpress, int anio, int mes)
+        HisAlcance alcance, int? idRed, int? idMicrored, int? idIpress,
+        int? filtroMicrored, int? filtroIpress, int anio, int mes)
 
     {
 
-        var cacheKey = $"calidad-v5:{idRed}:{idMicrored}:{idIpress}:{anio}:{mes}";
+        var cacheKey = $"calidad-v15:{alcance.IdWorkspace}:{idRed}:{idMicrored}:{idIpress}:{anio}:{mes}";
 
 
 
@@ -342,7 +360,7 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
             entry.Size = 8;
 
-            var ds = await ConstruirDatasetAsync(idRed, idMicrored, idIpress, anio, mes);
+            var ds = await ConstruirDatasetAsync(alcance, filtroMicrored, filtroIpress, anio, mes);
 
             var obs = CredCalidadReglasEngine.Evaluar(ds);
 
@@ -498,38 +516,6 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
             .OrderByDescending(x => x.Cantidad)
 
-            .ToList(),
-
-        TopErrores = obs.GroupBy(o => o.CodigoError)
-
-            .Select(g =>
-
-            {
-
-                var first = g.First();
-
-                return new CalidadResumenErrorVm
-
-                {
-
-                    Codigo = g.Key,
-
-                    Mensaje = first.Mensaje,
-
-                    Categoria = first.Categoria,
-
-                    Cantidad = g.Count(),
-
-                    EsperadoCoquito = first.EsperadoCoquito
-
-                };
-
-            })
-
-            .OrderByDescending(x => x.Cantidad)
-
-            .Take(15)
-
             .ToList()
 
     };
@@ -538,13 +524,9 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
     private async Task<CalidadDataset> ConstruirDatasetAsync(
 
-        int? idRed, int? idMicrored, int? idIpress, int anio, int mes)
+        HisAlcance alcance, int? filtroMicrored, int? filtroIpress, int anio, int mes)
 
     {
-
-        var estIds = await ObtenerEstablecimientosAlcanceAsync(idRed, idMicrored, idIpress);
-
-
 
         var nominalQuery = _context.HisNominalStaging
 
@@ -552,19 +534,8 @@ public class CredCalidadDatosService : ICredCalidadDatosService
 
             .Where(n => n.Anio == anio && n.Mes == mes);
 
-
-
-        if (TieneAlcanceRestrictivo(idRed, idMicrored, idIpress))
-
-        {
-
-            if (estIds.Count == 0)
-
-                return new CalidadDataset(new List<CalidadFila>());
-
-            nominalQuery = nominalQuery.Where(n => estIds.Contains(n.IdEstablecimiento));
-
-        }
+        nominalQuery = await HisNominalAlcanceHelper.FiltrarNominalAsync(
+            _context, nominalQuery, alcance, filtroMicrored, filtroIpress);
 
 
 
@@ -640,6 +611,10 @@ public class CredCalidadDatosService : ICredCalidadDatosService
                 n.CodigoLote, n.NumeroPagina, n.NumeroRegistro,
                 n.IdImportacion, n.IdCorrelativo, trz.Pagina, trz.Registro);
 
+            if (!CoquitoEdadDiagnostico.EsPacientePediatricoAuditable(
+                    pac?.FechaNacimiento, n.FechaAtencion, n.EdadReg, n.TipoEdad, n.CondicionGestante))
+                continue;
+
             filas.Add(new CalidadFila
 
             {
@@ -665,6 +640,12 @@ public class CredCalidadDatosService : ICredCalidadDatosService
                 EdadReg = n.EdadReg,
 
                 TipoEdad = n.TipoEdad,
+
+                EdadAnio = n.AnioActualPaciente,
+
+                EdadMes = n.MesActualPaciente,
+
+                EdadDia = n.DiaActualPaciente,
 
                 FechaAtencion = n.FechaAtencion,
 

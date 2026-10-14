@@ -14,28 +14,29 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
 {
     private const int MaxFilasExport = 250_000;
 
-    private static readonly string[] Columnas = {
-        "MicroRed", "Nombre_Establecimiento", "Anio", "MES", "Dia",
-        "Numero_Documento_Paciente", "APELLIDOS_Y_NOMBRES", "Id_Genero", "Fecha_Nacimiento_Paciente",
-        "Codigo_Item", "Descripcion_Item", "Lote", "Num_Pag", "Num_Reg", "Valor_Lab", "Tipo_Diagnostico",
-        "Id_Correlativo_Item", "Fecha_Atencion", "Fecha_Registro", "Id_Correlativo_Lab",
-        "Edad_Reg", "Tipo_Edad", "Descripcion_Ups", "Historia_Clinica", "Ficha_Familiar",
-        "Talla", "Peso", "Hemoglobina", "Fecha_Solicitud_Hb", "Fecha_Resultado_Hb",
-        "NOMBRES_PERSONAL", "Descripcion_Profesion", "Descripcion_Condicion", "digitador",
-        "Fecha_Modificacion", "Anio_Actual_Paciente", "Mes_Actual_Paciente", "Dia_Actual_Paciente"
-    };
-
     private readonly DatabaseContext _context;
 
     public ArchivoPlanoExportService(DatabaseContext context) => _context = context;
 
-    public Task<ArchivoPlanoContextoVm> ObtenerContextoAsync(HisAlcance alcance, int? filtroMicrored, int? filtroIpress)
+    public async Task<ArchivoPlanoContextoVm> ObtenerContextoAsync(HisAlcance alcance, int? filtroMicrored, int? filtroIpress)
     {
-        return Task.FromResult(new ArchivoPlanoContextoVm
+        var stagingPac = await _context.HisPacientesStaging.AsNoTracking().CountAsync();
+        var pacSistema = await _context.Pacientes.AsNoTracking().CountAsync(p => p.HisIdPaciente != null);
+
+        string? aviso = null;
+        if (stagingPac == 0 && pacSistema == 0)
+            aviso = "No hay maestro de pacientes cargado. Importe MAESTRO PACIENTE en Gestión HIS antes de exportar (DNI y nombres saldrán vacíos).";
+        else if (stagingPac == 0)
+            aviso = "Maestro paciente HIS vacío; se usarán datos de pacientes sincronizados al CRED cuando existan.";
+
+        return new ArchivoPlanoContextoVm
         {
             Rol = alcance.Rol ?? "",
-            AlcanceTexto = TextoAlcance(alcance, filtroMicrored, filtroIpress)
-        });
+            AlcanceTexto = TextoAlcance(alcance, filtroMicrored, filtroIpress),
+            MaestroPacientesStaging = stagingPac,
+            PacientesSistema = pacSistema,
+            AvisoMaestro = aviso
+        };
     }
 
     public async Task<ArchivoPlanoConteoVm> ContarAsync(
@@ -56,8 +57,8 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
         int? filtroMicrored, int? filtroIpress, string? busqueda)
     {
         var filas = await CargarFilasAsync(alcance, fechaInicio, fechaFin, filtroMicrored, filtroIpress, busqueda);
-        var sb = new StringBuilder(filas.Count * 200);
-        sb.AppendLine(string.Join('\t', Columnas));
+        var sb = new StringBuilder(filas.Count * 280);
+        sb.AppendLine(string.Join('\t', ArchivoPlanoSpColumns.Headers));
         foreach (var c in filas)
             sb.AppendLine(string.Join('\t', c.Select(CeldaTsv)));
         return new UTF8Encoding(encoderShouldEmitUTF8Identifier: true).GetBytes(sb.ToString());
@@ -70,11 +71,13 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
         var filas = await CargarFilasAsync(alcance, fechaInicio, fechaFin, filtroMicrored, filtroIpress, busqueda);
         using var wb = new XLWorkbook();
         var hoja = wb.Worksheets.Add("Archivo plano");
-        for (var c = 0; c < Columnas.Length; c++)
+        var cols = ArchivoPlanoSpColumns.Headers;
+        for (var c = 0; c < cols.Length; c++)
         {
-            hoja.Cell(1, c + 1).Value = Columnas[c];
+            hoja.Cell(1, c + 1).Value = cols[c];
             hoja.Cell(1, c + 1).Style.Font.Bold = true;
             hoja.Cell(1, c + 1).Style.Fill.BackgroundColor = XLColor.FromHtml("#e8f1f7");
+            hoja.Cell(1, c + 1).Style.Alignment.WrapText = true;
         }
         var row = 2;
         foreach (var celdas in filas)
@@ -83,7 +86,7 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
                 hoja.Cell(row, c + 1).Value = celdas[c];
             row++;
         }
-        hoja.Columns().AdjustToContents(1, Math.Min(row, 120));
+        hoja.Columns().AdjustToContents(1, Math.Min(row, 80));
         hoja.SheetView.FreezeRows(1);
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
@@ -109,17 +112,23 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
             .ThenBy(n => n.IdCorrelativo)
             .ToListAsync();
 
-        var pacIds = nominal.Select(n => n.IdPacienteHis).Distinct().ToList();
-        var perIds = nominal.Select(n => n.IdPersonalHis).Distinct().ToList();
-        var regIds = nominal.Select(n => n.IdRegistradorHis).Distinct().ToList();
+        var pacRefs = nominal.Select(n => (n.IdImportacion, n.IdPacienteHis)).Distinct();
+        var perRefs = nominal.Select(n => (n.IdImportacion, n.IdPersonalHis)).Distinct();
+        var regRefs = nominal.Select(n => (n.IdImportacion, n.IdRegistradorHis)).Distinct();
         var estIds = nominal.Select(n => n.IdEstablecimiento).Distinct().ToList();
         var codigos = nominal.Select(n => n.CodigoItem).Distinct().ToList();
+        var upsIds = nominal.Select(n => n.IdUps).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct().ToList();
 
-        var pacMap = await CargarPacientesAsync(pacIds);
-        var perMap = await CargarPersonalAsync(perIds);
-        var regMap = await CargarRegistradoresAsync(regIds);
+        var pacMap = await HisStagingLookupHelper.ResolverPacientesAsync(_context, pacRefs);
+        var perMap = await HisStagingLookupHelper.ResolverPersonalAsync(_context, perRefs);
+        var regMap = await HisStagingLookupHelper.ResolverRegistradoresAsync(_context, regRefs);
         var estMap = await CargarEstablecimientosAsync(estIds);
-        var catMap = await CargarCatalogoAsync(codigos);
+        var catMap = await CargarCatalogoCpmsAsync(codigos);
+        var upsMap = await CargarUpsAsync(upsIds);
+        var tiposDoc = await _context.TiposDocumento.AsNoTracking()
+            .ToDictionaryAsync(t => t.IdTipoDocumento, t => t.AbrevTipoDoc);
+        var etnias = await CargarCatalogoHisAsync("ETNIA");
+        var profesiones = await CargarCatalogoHisAsync("PROFESION");
 
         var filas = new List<string[]>(nominal.Count);
         foreach (var n in nominal)
@@ -129,54 +138,70 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
             regMap.TryGetValue(n.IdRegistradorHis, out var reg);
             estMap.TryGetValue(n.IdEstablecimiento, out var est);
             catMap.TryGetValue(n.CodigoItem, out var descItem);
+            upsMap.TryGetValue(n.IdUps, out var descUps);
 
             var nombrePac = pac == null ? "" :
                 TextSanitizer.Persona(pac.ApellidoPaterno, pac.ApellidoMaterno, pac.Nombres);
             var nombrePer = per == null ? "" :
                 TextSanitizer.Persona(per.ApellidoPaterno, per.ApellidoMaterno, per.Nombres);
-            var digitador = reg == null ? "" :
+            var nombreReg = reg == null ? "" :
                 TextSanitizer.Persona(reg.ApellidoPaterno, reg.ApellidoMaterno, reg.Nombres);
+
+            var tipoDoc = pac != null && tiposDoc.TryGetValue(pac.IdTipoDocumento, out var td) ? td : "";
+            var etnia = pac?.IdEtnia is var idE and > 0 && etnias.TryGetValue(idE.ToString(), out var et) ? et : "";
+            var profesion = per != null && profesiones.TryGetValue(per.IdProfesion.ToString(), out var pr) ? pr : "";
 
             filas.Add(new[]
             {
-                TextSanitizer.Entidad(est?.MicroRed) ?? "",
-                TextSanitizer.Entidad(est?.Nombre) ?? "",
+                n.IdCita.ToString(CultureInfo.InvariantCulture),
                 n.Anio.ToString(CultureInfo.InvariantCulture),
                 n.Mes.ToString(CultureInfo.InvariantCulture),
                 n.Dia.ToString(CultureInfo.InvariantCulture),
+                TextSanitizer.Entidad(est?.Departamento) ?? "",
+                TextSanitizer.Entidad(est?.Provincia) ?? "",
+                TextSanitizer.Entidad(est?.Distrito) ?? "",
+                TextSanitizer.Entidad(est?.MicroRed) ?? "",
+                TextSanitizer.Entidad(est?.Nombre) ?? "",
+                tipoDoc,
                 pac?.NumeroDocumento ?? "",
+                pac?.HistoriaClinica ?? "",
                 nombrePac,
                 pac?.Genero ?? "",
+                etnia,
                 pac?.FechaNacimiento.ToString("dd/MM/yyyy") ?? "",
-                n.CodigoItem,
-                descItem ?? "",
+                n.TipoEdad,
+                n.EdadReg.ToString(CultureInfo.InvariantCulture),
+                n.AnioActualPaciente.ToString(CultureInfo.InvariantCulture),
+                n.MesActualPaciente.ToString(CultureInfo.InvariantCulture),
+                n.DiaActualPaciente.ToString(CultureInfo.InvariantCulture),
+                ArchivoPlanoSpColumns.GrupoEtareo(n.TipoEdad, n.EdadReg),
+                n.FechaAtencion.ToString("dd/MM/yyyy"),
                 n.CodigoLote ?? "",
                 n.NumeroPagina?.ToString(CultureInfo.InvariantCulture) ?? "",
                 n.NumeroRegistro?.ToString(CultureInfo.InvariantCulture) ?? "",
-                n.ValorLab ?? "",
-                n.TipoDiagnostico ?? "",
+                "",
+                descUps ?? "",
+                n.CodigoItem,
+                descItem ?? "",
                 n.IdCorrelativo.ToString(CultureInfo.InvariantCulture),
-                n.FechaAtencion.ToString("dd/MM/yyyy"),
-                n.FechaRegistro?.ToString("dd/MM/yyyy") ?? "",
-                n.IdDosis?.ToString(CultureInfo.InvariantCulture) ?? "",
-                n.EdadReg.ToString(CultureInfo.InvariantCulture),
-                n.TipoEdad,
-                n.IdUps,
-                pac?.HistoriaClinica ?? "",
+                n.TipoDiagnostico ?? "",
+                n.ValorLab ?? "",
+                n.CondicionGestante ?? "",
                 "",
-                n.Talla?.ToString(CultureInfo.InvariantCulture) ?? "",
-                n.Peso?.ToString(CultureInfo.InvariantCulture) ?? "",
-                n.Hemoglobina?.ToString(CultureInfo.InvariantCulture) ?? "",
                 "",
-                n.FechaResultadoHb?.ToString("dd/MM/yyyy") ?? "",
+                FormatoDecimal(n.Talla),
+                FormatoDecimal(n.Peso),
+                FormatoDecimal(n.Hemoglobina),
+                FormatoDecimal(n.PerimetroAbdominal),
+                FormatoDecimal(n.PerimetroCefalico),
+                "",
+                "",
+                FormatoFechaIso(n.FechaRegistro),
+                "",
                 nombrePer,
-                per?.IdProfesion.ToString(CultureInfo.InvariantCulture) ?? "",
+                profesion,
                 "",
-                digitador,
-                "",
-                n.AnioActualPaciente.ToString(CultureInfo.InvariantCulture),
-                n.MesActualPaciente.ToString(CultureInfo.InvariantCulture),
-                n.DiaActualPaciente.ToString(CultureInfo.InvariantCulture)
+                nombreReg
             });
         }
         return filas;
@@ -199,17 +224,11 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
         if (fin <= inicio)
             throw new InvalidOperationException("La fecha final debe ser posterior a la fecha inicial.");
 
-        var (idRed, idMicrored, idIpress) = ResolverFiltros(alcance, filtroMicrored, filtroIpress);
+        var (idRed, idMicrored, idIpress) = HisNominalAlcanceHelper.ResolverFiltros(alcance, filtroMicrored, filtroIpress);
         var q = _context.HisNominalStaging.AsNoTracking()
             .Where(n => n.FechaAtencion >= inicio && n.FechaAtencion < fin);
 
-        if (TieneAlcanceRestrictivo(idRed, idMicrored, idIpress))
-        {
-            var estIds = await ObtenerEstablecimientosAlcanceAsync(idRed, idMicrored, idIpress);
-            if (estIds.Count == 0)
-                return _context.HisNominalStaging.AsNoTracking().Where(_ => false);
-            q = q.Where(n => estIds.Contains(n.IdEstablecimiento));
-        }
+        q = await HisNominalAlcanceHelper.FiltrarNominalAsync(_context, q, alcance, filtroMicrored, filtroIpress);
 
         if (!string.IsNullOrWhiteSpace(busqueda))
         {
@@ -224,54 +243,9 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
 
     private async Task<HashSet<long>> BuscarPacientesIdsAsync(string busqueda)
     {
-        var q = _context.HisPacientesStaging.AsNoTracking();
         if (busqueda.All(char.IsDigit))
-            q = q.Where(p => p.NumeroDocumento.Contains(busqueda));
-        else
-        {
-            q = q.Where(p =>
-                p.Nombres.Contains(busqueda) ||
-                p.ApellidoPaterno.Contains(busqueda) ||
-                p.ApellidoMaterno.Contains(busqueda) ||
-                (p.ApellidoPaterno + " " + p.ApellidoMaterno + " " + p.Nombres).Contains(busqueda));
-        }
-        return (await q.Select(p => p.IdPacienteHis).Distinct().Take(5000).ToListAsync()).ToHashSet();
-    }
-
-    private async Task<Dictionary<long, HisPacienteStaging>> CargarPacientesAsync(List<long> ids)
-    {
-        var map = new Dictionary<long, HisPacienteStaging>();
-        foreach (var lote in ids.Chunk(1500))
-        {
-            var rows = await _context.HisPacientesStaging.AsNoTracking()
-                .Where(p => lote.Contains(p.IdPacienteHis)).ToListAsync();
-            foreach (var p in rows) map.TryAdd(p.IdPacienteHis, p);
-        }
-        return map;
-    }
-
-    private async Task<Dictionary<long, HisPersonalStaging>> CargarPersonalAsync(List<long> ids)
-    {
-        var map = new Dictionary<long, HisPersonalStaging>();
-        foreach (var lote in ids.Chunk(1500))
-        {
-            var rows = await _context.HisPersonalStaging.AsNoTracking()
-                .Where(p => lote.Contains(p.IdPersonalHis)).ToListAsync();
-            foreach (var p in rows) map.TryAdd(p.IdPersonalHis, p);
-        }
-        return map;
-    }
-
-    private async Task<Dictionary<long, HisRegistradorStaging>> CargarRegistradoresAsync(List<long> ids)
-    {
-        var map = new Dictionary<long, HisRegistradorStaging>();
-        foreach (var lote in ids.Chunk(1500))
-        {
-            var rows = await _context.HisRegistradoresStaging.AsNoTracking()
-                .Where(r => lote.Contains(r.IdRegistradorHis)).ToListAsync();
-            foreach (var r in rows) map.TryAdd(r.IdRegistradorHis, r);
-        }
-        return map;
+            return await HisStagingLookupHelper.BuscarIdsPacienteAsync(_context, busqueda, null);
+        return await HisStagingLookupHelper.BuscarIdsPacienteAsync(_context, null, busqueda);
     }
 
     private async Task<Dictionary<int, EstInfo>> CargarEstablecimientosAsync(List<int> ids)
@@ -281,15 +255,24 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
         {
             var rows = await _context.HisEstablecimientos.AsNoTracking()
                 .Where(e => lote.Contains(e.IdEstablecimientoHis))
-                .Select(e => new { e.IdEstablecimientoHis, e.Nombre, e.MicroRed })
+                .Select(e => new
+                {
+                    e.IdEstablecimientoHis,
+                    e.Nombre,
+                    e.MicroRed,
+                    e.Departamento,
+                    e.Provincia,
+                    e.Distrito
+                })
                 .ToListAsync();
             foreach (var e in rows)
-                map.TryAdd(e.IdEstablecimientoHis, new EstInfo(e.Nombre, e.MicroRed));
+                map.TryAdd(e.IdEstablecimientoHis,
+                    new EstInfo(e.Nombre, e.MicroRed, e.Departamento, e.Provincia, e.Distrito));
         }
         return map;
     }
 
-    private async Task<Dictionary<string, string>> CargarCatalogoAsync(List<string> codigos)
+    private async Task<Dictionary<string, string>> CargarCatalogoCpmsAsync(List<string> codigos)
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var lote in codigos.Chunk(500))
@@ -302,6 +285,28 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
                 map.TryAdd(c.CodigoItem, c.Descripcion);
         }
         return map;
+    }
+
+    private async Task<Dictionary<string, string>> CargarUpsAsync(List<string> ids)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var lote in ids.Chunk(500))
+        {
+            var rows = await _context.HisCatalogoUps.AsNoTracking()
+                .Where(u => lote.Contains(u.IdUps))
+                .Select(u => new { u.IdUps, u.Descripcion })
+                .ToListAsync();
+            foreach (var u in rows)
+                map.TryAdd(u.IdUps, u.Descripcion);
+        }
+        return map;
+    }
+
+    private async Task<Dictionary<string, string>> CargarCatalogoHisAsync(string categoria)
+    {
+        return await _context.HisCatalogoItems.AsNoTracking()
+            .Where(c => c.Categoria == categoria)
+            .ToDictionaryAsync(c => c.Codigo, c => c.Descripcion);
     }
 
     private async Task<HashSet<int>> ObtenerEstablecimientosAlcanceAsync(int? idRed, int? idMicrored, int? idIpress)
@@ -349,5 +354,16 @@ public class ArchivoPlanoExportService : IArchivoPlanoExportService
         return v.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
     }
 
-    private sealed record EstInfo(string? Nombre, string? MicroRed);
+    private static string FormatoDecimal(decimal? v) =>
+        v?.ToString(CultureInfo.InvariantCulture) ?? "";
+
+    private static string FormatoFechaIso(DateTime? d) =>
+        d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+
+    private sealed record EstInfo(
+        string? Nombre,
+        string? MicroRed,
+        string? Departamento,
+        string? Provincia,
+        string? Distrito);
 }

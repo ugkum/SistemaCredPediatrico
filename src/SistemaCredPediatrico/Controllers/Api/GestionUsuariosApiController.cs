@@ -17,17 +17,20 @@ public class GestionUsuariosApiController : ControllerBase
     private readonly IOrganizacionService _orgService;
     private readonly IHisOrganizacionMaestroService _orgMaestroService;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IWebHostEnvironment _env;
 
     public GestionUsuariosApiController(
         IUsuarioService usuarioService,
         IOrganizacionService orgService,
         IHisOrganizacionMaestroService orgMaestroService,
-        UserManager<ApplicationUser> userManager)
+        UserManager<ApplicationUser> userManager,
+        IWebHostEnvironment env)
     {
         _usuarioService = usuarioService;
         _orgService = orgService;
         _orgMaestroService = orgMaestroService;
         _userManager = userManager;
+        _env = env;
     }
 
     [HttpGet("contexto")]
@@ -58,8 +61,8 @@ public class GestionUsuariosApiController : ControllerBase
 
         var rolesDisponibles = rol switch
         {
-            "SuperAdmin" => new[] { "Informatica", "JefeRed" },
-            "JefeRed" => new[] { "JefeMicrored" },
+            "SuperAdmin" => new[] { "Informatica", "Enterprise", "JefeRed", "ConsultaUgel" },
+            "JefeRed" => new[] { "JefeMicrored", "ConsultaUgel" },
             "JefeMicrored" => new[] { "Enfermero", "Tecnico" },
             _ => Array.Empty<string>()
         };
@@ -160,7 +163,33 @@ public class GestionUsuariosApiController : ControllerBase
 
         object? microredes = null;
         object? ipress = null;
-        if (rol == "JefeRed" && user.IdRed.HasValue)
+        object? redes = null;
+        string[]? rolesDisponibles = null;
+        bool? usarMaestroHis = null;
+        IReadOnlyList<string>? disasHis = null;
+
+        if (rol == "SuperAdmin")
+        {
+            rolesDisponibles =
+            [
+                "Informatica", "JefeRed", "JefeMicrored", "Enfermero", "Tecnico", "ConsultaUgel"
+            ];
+            usarMaestroHis = true;
+            disasHis = await _orgMaestroService.ListarDisasAsync();
+            var listaRedes = await _orgService.ListarRedesAsync();
+            redes = listaRedes.Select(r => new { id = r.IdRed, nombre = r.Nombre, region = r.Region });
+            if (vm.IdRed.HasValue)
+            {
+                var micros = await _orgService.ListarMicroredesAsync(vm.IdRed.Value);
+                microredes = micros.Select(m => new { id = m.IdMicrored, nombre = m.Nombre });
+            }
+            if (vm.IdMicrored.HasValue)
+            {
+                var lista = await _orgService.ListarIpressAsync(vm.IdMicrored.Value);
+                ipress = lista.Select(i => new { id = i.IdIpress, nombre = i.Nombre });
+            }
+        }
+        else if (rol == "JefeRed" && user.IdRed.HasValue)
         {
             var micros = await _orgService.ListarMicroredesAsync(user.IdRed.Value);
             microredes = micros.Select(m => new { id = m.IdMicrored, nombre = m.Nombre });
@@ -175,6 +204,10 @@ public class GestionUsuariosApiController : ControllerBase
         {
             usuario = vm,
             rolEditor = rol,
+            rolesDisponibles,
+            usarMaestroHis,
+            disasHis,
+            redes,
             microredes,
             ipress
         });
@@ -241,7 +274,33 @@ public class GestionUsuariosApiController : ControllerBase
             mensaje = $"Usuario {vm.Nombre} {vm.Apellido} creado.",
             correoEnviado = resultado.CorreoEnviado,
             avisoCorreo = resultado.AvisoCorreo,
-            passwordTemporal = resultado.CorreoEnviado ? null : resultado.PasswordTemporal
+            passwordTemporal = _env.IsDevelopment() && !resultado.CorreoEnviado
+                ? resultado.PasswordTemporal
+                : null
+        });
+    }
+
+    [HttpPost("{id}/restablecer-clave")]
+    public async Task<IActionResult> RestablecerClave(string id)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return Unauthorized();
+
+        var roles = await _userManager.GetRolesAsync(user);
+        var rol = roles.FirstOrDefault() ?? "";
+
+        var resultado = await _usuarioService.RestablecerClaveAsync(id, rol, user.Id);
+        if (!resultado.Ok) return BadRequest(new { error = resultado.Error });
+
+        return Ok(new
+        {
+            ok = true,
+            mensaje = "Clave restablecida.",
+            correoEnviado = resultado.CorreoEnviado,
+            avisoCorreo = resultado.AvisoCorreo,
+            passwordTemporal = _env.IsDevelopment() && !resultado.CorreoEnviado
+                ? resultado.PasswordTemporal
+                : null
         });
     }
 
@@ -253,6 +312,27 @@ public class GestionUsuariosApiController : ControllerBase
 
         var roles = await _userManager.GetRolesAsync(user);
         var rol = roles.FirstOrDefault() ?? "";
+
+        if (rol == "SuperAdmin" && !string.IsNullOrWhiteSpace(req.RedHis))
+        {
+            var (idRed, idMicro, idIpress) = await _orgMaestroService.AsegurarYResolverAsync(
+                req.DisaHis, req.RedHis, req.MicroRedHis, req.IdEstablecimientoHis);
+
+            if (idRed.HasValue) req.IdRed = idRed;
+            if (idMicro.HasValue) req.IdMicrored = idMicro;
+            if (idIpress.HasValue) req.IdIpress = idIpress;
+        }
+
+        if (rol == "SuperAdmin" && !string.IsNullOrWhiteSpace(req.Rol))
+        {
+            if (req.Rol is "Informatica" or "JefeRed" or "ConsultaUgel" && !req.IdRed.HasValue
+                && string.IsNullOrWhiteSpace(req.RedHis))
+                return BadRequest(new { error = "Asigne red (catálogo o selector)." });
+            if (req.Rol == "JefeMicrored" && !req.IdMicrored.HasValue && string.IsNullOrWhiteSpace(req.MicroRedHis))
+                return BadRequest(new { error = "Asigne microred." });
+            if (req.Rol is "Enfermero" or "Tecnico" && !req.IdIpress.HasValue && !req.IdEstablecimientoHis.HasValue)
+                return BadRequest(new { error = "Asigne IPRESS." });
+        }
 
         var (ok, error) = await _usuarioService.ActualizarUsuarioAsync(id, req, rol, user.Id);
         if (!ok) return BadRequest(new { error });

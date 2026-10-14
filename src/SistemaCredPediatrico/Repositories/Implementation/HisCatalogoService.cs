@@ -8,17 +8,29 @@ namespace SistemaCredPediatrico.Services;
 
 public class HisCatalogoService : IHisCatalogoService
 {
-    private const string RutaUpsDefault = @"c:\HISMINSA\MaestrosHisCsv\MAESTRO_HIS_UPS.csv";
-    private const string RutaCpmsDefault = @"c:\HISMINSA\MaestrosHisCsv\MAESTRO_HIS_CIE_CPMS.csv";
+    private readonly string _rutaUpsDefault;
+    private readonly string _rutaCpmsDefault;
+    private readonly string? _connectionString;
+    private readonly bool _usarBulkCopy;
+    private readonly int _bulkBatchSize;
     private const int BatchSize = 1000;
 
     private readonly DatabaseContext _context;
 
-    public HisCatalogoService(DatabaseContext context) => _context = context;
+    public HisCatalogoService(DatabaseContext context, IConfiguration configuration)
+    {
+        _context = context;
+        var carpeta = configuration["HisMaestros:CarpetaCsv"] ?? HisMaestrosService.CarpetaDefault;
+        _rutaUpsDefault = Path.Combine(carpeta, "MAESTRO_HIS_UPS.csv");
+        _rutaCpmsDefault = Path.Combine(carpeta, "MAESTRO_HIS_CIE_CPMS.csv");
+        _connectionString = configuration.GetConnectionString("conexion");
+        _usarBulkCopy = configuration.GetValue("HisMaestros:UsarBulkCopy", true);
+        _bulkBatchSize = configuration.GetValue("HisMaestros:BulkCopyBatchSize", HisCpmsBulkLoader.DefaultBatchSize);
+    }
 
     public async Task<int> CargarUpsAsync(string? rutaArchivo = null)
     {
-        rutaArchivo ??= RutaUpsDefault;
+        rutaArchivo ??= _rutaUpsDefault;
         if (!File.Exists(rutaArchivo)) return 0;
 
         _context.HisCatalogoUps.RemoveRange(_context.HisCatalogoUps);
@@ -41,10 +53,16 @@ public class HisCatalogoService : IHisCatalogoService
 
     public async Task<int> CargarCpmsAsync(string? rutaArchivo = null)
     {
-        rutaArchivo ??= RutaCpmsDefault;
+        rutaArchivo ??= _rutaCpmsDefault;
         if (!File.Exists(rutaArchivo)) return await CargarCpmsCredencialesAsync();
 
         if (await _context.HisCatalogoCpms.AnyAsync()) return await _context.HisCatalogoCpms.CountAsync();
+
+        if (_usarBulkCopy && !string.IsNullOrWhiteSpace(_connectionString))
+        {
+            await using var bulkStream = File.OpenRead(rutaArchivo);
+            return await HisCpmsBulkLoader.CargarAsync(bulkStream, _connectionString, _bulkBatchSize);
+        }
 
         var batch = new List<HisCatalogoCpms>();
         var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

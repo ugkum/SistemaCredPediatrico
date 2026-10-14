@@ -1,0 +1,26 @@
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Servicio suspendido";
+}
+<div class="content-wrapper">
+    <section class="content pt-5">
+        <div class="container-fluid">
+            <div class="card card-outline card-danger mx-auto" style="max-width:520px">
+                <div class="card-header"><h3 class="card-title mb-0">Licencia no vigente</h3></div>
+                <div class="card-body">
+                    <p>El servicio CRED UGKUM INNOVA para su red no está disponible en este momento.</p>
+                    <p class="text-muted small mb-0">
+                        Si usted es <strong>Jefe de Red</strong>, contacte a UGKUM INNOVA para renovar la licencia.
+                        Los demás usuarios deben comunicarse con el responsable de su red.
+                    </p>
+                </div>
+                <div class="card-footer">
+                    <form asp-controller="Account" asp-action="Logout" method="post">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-default">Cerrar sesión</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>

@@ -22,12 +22,14 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
         HisAlcance alcance, string modulo, string? tabGrupo,
         int? filtroMicrored, int? filtroIpress)
     {
+        modulo = (modulo ?? "").Trim().ToLowerInvariant();
+
         var hoy = DateTime.Today;
         var (idRed, idMicrored, idIpress) = ResolverFiltros(alcance, filtroMicrored, filtroIpress);
         var anio = hoy.Year;
         var mes = hoy.Month;
 
-        var ultimo = await ObtenerUltimoMesNominalAsync(idRed, idMicrored, idIpress);
+        var ultimo = await ObtenerUltimoMesNominalAsync(alcance, filtroMicrored, filtroIpress);
         if (ultimo.HasValue)
         {
             anio = ultimo.Value.Anio;
@@ -43,7 +45,7 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
             ModuloLabel = LabelModulo(modulo),
             AnioDefault = anio,
             MesDefault = mes,
-            AlcanceTexto = TextoAlcance(alcance, filtroMicrored, filtroIpress),
+            AlcanceTexto = HisNominalAlcanceHelper.TextoAlcance(alcance, filtroMicrored, filtroIpress),
             Tabs = pagina.ConteosTabs,
             Columnas = columnas
         };
@@ -58,11 +60,15 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
         tamano = sinPaginacion ? 50_000 : Math.Clamp(tamano, 10, 80);
         modulo = (modulo ?? "").Trim().ToLowerInvariant();
 
-        var (idRed, idMicrored, idIpress) = ResolverFiltros(alcance, filtroMicrored, filtroIpress);
-        var estIds = await ObtenerEstablecimientosAlcanceAsync(idRed, idMicrored, idIpress);
         var refDate = new DateTime(anio, mes, DateTime.DaysInMonth(anio, mes));
-        var columnasDef = CoquitoEsquemaCatalog.ColumnasModulo(modulo, tabGrupo);
-        var columnasVm = columnasDef.Select(c => new SeguimientoColumnaVm { Clave = c.Clave, Etiqueta = c.Etiqueta }).ToList();
+        var esMonitoreoVacunas = modulo == "vacunas" && tabGrupo == "monitoreo";
+        var tabVacio = string.IsNullOrEmpty(tabGrupo);
+        var columnasDef = esMonitoreoVacunas
+            ? CoquitoEsquemaCatalog.ColumnasVacunasMonitoreo()
+            : tabVacio
+                ? CoquitoEsquemaCatalog.ColumnasModuloUnion(modulo)
+                : CoquitoEsquemaCatalog.ColumnasModulo(modulo, tabGrupo);
+        var columnasVm = MapColumnasVm(columnasDef, esMonitoreoVacunas);
         var vacio = new SeguimientoModuloPaginaVm
         {
             Pagina = pagina,
@@ -71,17 +77,18 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
             ConteosTabs = TabsConConteo(Array.Empty<SeguimientoFilaVm>())
         };
 
+        var (idRed, idMicrored, idIpress) = HisNominalAlcanceHelper.ResolverFiltros(alcance, filtroMicrored, filtroIpress);
+
         var nominalQuery = _context.HisNominalStaging.AsNoTracking()
             .Where(n =>
                 (n.Anio == anio && n.Mes == mes) ||
                 (n.FechaAtencion.Year == anio && n.FechaAtencion.Month == mes));
         if (filtroDia.HasValue)
             nominalQuery = nominalQuery.Where(n => n.Dia == filtroDia.Value);
-        if (TieneAlcanceRestrictivo(idRed, idMicrored, idIpress))
-        {
-            if (estIds.Count == 0) return vacio;
-            nominalQuery = nominalQuery.Where(n => estIds.Contains(n.IdEstablecimiento));
-        }
+        nominalQuery = await HisNominalAlcanceHelper.FiltrarNominalAsync(
+            _context, nominalQuery, alcance, filtroMicrored, filtroIpress);
+        if (alcance.UsaWorkspace && !await nominalQuery.AnyAsync())
+            return vacio;
 
         var nominal = await nominalQuery.Take(MaxNominalMes).ToListAsync();
 
@@ -101,10 +108,15 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
 
         foreach (var g in porPaciente)
         {
+            if (modulo is "anemia" or "suplementacion" &&
+                !g.Any(n => NominalRelevanteModulo(modulo, n)))
+                continue;
+
             pacMap.TryGetValue(g.Key, out var pac);
             var fnac = pac?.FechaNacimiento ?? refDate.AddMonths(-6);
             var tab = CredGrupoEdadHelper.ObtenerClaveGrupo(fnac, refDate);
             var edadMeses = CredGrupoEdadHelper.CalcularEdadMeses(fnac, refDate);
+            var (edadAnios, edadMesesParte, edadDias) = CredGrupoEdadHelper.EdadDesglosada(fnac, refDate);
 
             var ultima = g.OrderByDescending(x => x.FechaAtencion).First();
             estMap.TryGetValue(ultima.IdEstablecimiento, out var estInfo);
@@ -125,38 +137,53 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
                 NombreCompleto = nombre,
                 FechaNacimiento = fnac.ToString("yyyy-MM-dd"),
                 EdadTexto = FormatearEdad(edadMeses, fnac, refDate),
+                EdadAnios = edadAnios,
+                EdadMeses = edadMesesParte,
+                EdadDias = edadDias,
                 TabGrupo = tab,
                 Ipress = estInfo.Nombre,
                 UltimaAtencion = ultima.FechaAtencion.ToString("yyyy-MM-dd"),
                 Trazabilidad = CoquitoTrazabilidadHelper.Formatear(tr.Lote, tr.Pagina, tr.Registro)
             };
 
-            foreach (var col in CoquitoEsquemaCatalog.ColumnasModulo(modulo, tab))
+            var colsFila = esMonitoreoVacunas || tabVacio
+                ? columnasDef
+                : CoquitoEsquemaCatalog.ColumnasModulo(modulo, tab);
+
+            foreach (var col in colsFila)
             {
                 var hit = g
                     .Where(n => modulo != "vacunas" ||
                                 CoquitoVacunaCatalog.IncluirNominal(n.CodigoItem, n.CodigoLote))
                     .Where(n => CoquitoEsquemaCatalog.CoincideColumna(
                         col, n.CodigoItem, n.ValorLab, n.Hemoglobina, n.IdDosis,
-                        n.TipoEdad == "M" ? n.EdadReg : null))
+                        EdadMesesNominal(n, fnac)))
                     .OrderByDescending(n => n.FechaAtencion)
                     .FirstOrDefault();
+
+                string? valorCelda = null;
+                if (hit != null)
+                {
+                    if (esMonitoreoVacunas)
+                        valorCelda = hit.FechaAtencion.ToString("d-MMM-yy", CultureInfo.GetCultureInfo("es-PE"));
+                    else if (col.CodigosCpms.Any(c => c.StartsWith("85018")))
+                        valorCelda = hit.Hemoglobina?.ToString("0.0", CultureInfo.InvariantCulture);
+                    else if (modulo == "vacunas")
+                        valorCelda = CoquitoVacunaCatalog.EtiquetaCelda(hit.ValorLab, hit.IdDosis);
+                    else if (modulo == "suplementacion" &&
+                             col.CodigosCpms.Any(CoquitoSuplementacionCatalog.EsCodigoSuplementacion))
+                        valorCelda = HisValorLabHelper.EtiquetaCeldaSuplementacion(hit.ValorLab, hit.IdDosis);
+                    else if (col.CodigosCpms.Any(c => c.StartsWith("99199.27")))
+                        valorCelda = CoquitoVitaminaCatalog.EtiquetaCelda(
+                            hit.ValorLab, hit.TipoEdad == "M" ? hit.EdadReg : null);
+                    else
+                        valorCelda = HisValorLabHelper.EtiquetaCelda(hit.ValorLab, col.Lab, hit.IdDosis);
+                }
 
                 fila.Celdas[col.Clave] = new SeguimientoCeldaVm
                 {
                     Realizado = hit != null,
-                    Valor = hit == null ? null
-                        : col.CodigosCpms.Any(c => c.StartsWith("85018"))
-                            ? hit.Hemoglobina?.ToString("0.0", CultureInfo.InvariantCulture)
-                            : modulo == "vacunas"
-                                ? CoquitoVacunaCatalog.EtiquetaCelda(hit.ValorLab, hit.IdDosis)
-                                : modulo == "suplementacion" &&
-                                  col.CodigosCpms.Any(CoquitoSuplementacionCatalog.EsCodigoSuplementacion)
-                                    ? HisValorLabHelper.EtiquetaCeldaSuplementacion(hit.ValorLab, hit.IdDosis)
-                                    : col.CodigosCpms.Any(c => c.StartsWith("99199.27"))
-                                        ? CoquitoVitaminaCatalog.EtiquetaCelda(
-                                            hit.ValorLab, hit.TipoEdad == "M" ? hit.EdadReg : null)
-                                        : HisValorLabHelper.EtiquetaCelda(hit.ValorLab, col.Lab, hit.IdDosis),
+                    Valor = valorCelda,
                     Fecha = hit?.FechaAtencion.ToString("yyyy-MM-dd")
                 };
             }
@@ -178,8 +205,25 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
         var totalDesdeHis = filas.Count;
         var conteos = TabsConConteo(filas);
 
-        if (!string.IsNullOrEmpty(tabGrupo))
+        if (!string.IsNullOrEmpty(tabGrupo) && tabGrupo != "monitoreo")
             filas = filas.Where(f => f.TabGrupo == tabGrupo).ToList();
+
+        var resumenColumnas = esMonitoreoVacunas
+            ? columnasDef.Select(col => new SeguimientoResumenVm
+            {
+                Clave = col.Clave,
+                Total = nominal
+                    .Where(n => CoquitoVacunaCatalog.IncluirNominal(n.CodigoItem, n.CodigoLote))
+                    .Where(n => CoquitoEsquemaCatalog.CoincideColumna(
+                        col, n.CodigoItem, n.ValorLab, n.Hemoglobina, n.IdDosis,
+                        pacMap.TryGetValue(n.IdPacienteHis, out var pRes)
+                            ? EdadMesesNominal(n, pRes?.FechaNacimiento ?? refDate.AddMonths(-6))
+                            : n.TipoEdad == "M" ? n.EdadReg : null))
+                    .Select(n => n.IdPacienteHis)
+                    .Distinct()
+                    .Count()
+            }).ToList()
+            : [];
 
         var total = filas.Count;
         var ordenadas = filas
@@ -199,9 +243,20 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
             TotalDesdeHis = totalDesdeHis,
             Items = items,
             ConteosTabs = conteos,
-            Columnas = columnasVm.Count > 0 ? columnasVm : columnasDef.Select(c => new SeguimientoColumnaVm { Clave = c.Clave, Etiqueta = c.Etiqueta }).ToList()
+            Columnas = columnasVm.Count > 0 ? columnasVm : MapColumnasVm(columnasDef, esMonitoreoVacunas),
+            ResumenColumnas = resumenColumnas
         };
     }
+
+    private static List<SeguimientoColumnaVm> MapColumnasVm(
+        IReadOnlyList<CoquitoEsquemaCatalog.Columna> cols, bool monitoreo) =>
+        cols.Select(c => new SeguimientoColumnaVm
+        {
+            Clave = c.Clave,
+            Etiqueta = c.Etiqueta,
+            Grupo = monitoreo ? CoquitoEsquemaCatalog.EtiquetaGrupoVacuna(c.Clave) : null,
+            CodigoDx = monitoreo ? c.CodigosCpms.FirstOrDefault() : null
+        }).ToList();
 
     public async Task<byte[]> GenerarExcelAsync(
         HisAlcance alcance, string modulo, int anio, int mes, int? filtroDia,
@@ -278,8 +333,9 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
         foreach (var fila in filas)
         {
             if (string.IsNullOrWhiteSpace(fila.Dni) || !porDni.TryGetValue(fila.Dni, out var ctrls)) continue;
-            var tab = fila.TabGrupo;
-            var cols = CoquitoEsquemaCatalog.ColumnasModulo(modulo, tab);
+            var cols = CoquitoEsquemaCatalog.ColumnasModuloUnion(modulo)
+                .Where(c => fila.Celdas.ContainsKey(c.Clave))
+                .ToList();
 
             foreach (var col in cols)
             {
@@ -290,6 +346,11 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
                     if (modulo == "anemia" && c.Hemoglobina.HasValue &&
                         col.CodigosCpms.Any(x => x.StartsWith("85018")))
                     {
+                        if (string.IsNullOrEmpty(fila.FechaNacimiento)) continue;
+                        var fnacCtrl = DateTime.Parse(fila.FechaNacimiento, CultureInfo.InvariantCulture);
+                        var edadCtrl = CredGrupoEdadHelper.CalcularEdadMeses(fnacCtrl, c.FechaControl);
+                        if (!CoquitoEsquemaCatalog.CoincideHbTamizaje(col.Clave, edadCtrl)) continue;
+
                         fila.Celdas[col.Clave] = new SeguimientoCeldaVm
                         {
                             Realizado = true,
@@ -341,6 +402,21 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
         }
     }
 
+    private static int? EdadMesesNominal(HisNominalStaging n, DateTime fnac) =>
+        n.TipoEdad == "M" ? n.EdadReg : CredGrupoEdadHelper.CalcularEdadMeses(fnac, n.FechaAtencion);
+
+    private static bool NominalRelevanteModulo(string modulo, HisNominalStaging n)
+    {
+        var dx = CalidadCodigos.Norm(n.CodigoItem);
+        return modulo switch
+        {
+            "anemia" => CalidadCodigos.DxIn(dx, "85018", "85018.01", "D509", "D649") || n.Hemoglobina.HasValue,
+            "suplementacion" => CoquitoSuplementacionCatalog.EsCodigoSuplementacion(dx)
+                || CoquitoVitaminaCatalog.EsCodigoVitaminaA(dx),
+            _ => true
+        };
+    }
+
     private static List<SeguimientoTabVm> TabsConConteo(IEnumerable<SeguimientoFilaVm> filas)
     {
         var list = filas.ToList();
@@ -357,15 +433,11 @@ public class CredSeguimientoModuloService : ICredSeguimientoModuloService
         return tabs;
     }
 
-    private async Task<(int Anio, int Mes)?> ObtenerUltimoMesNominalAsync(int? idRed, int? idMicrored, int? idIpress)
+    private async Task<(int Anio, int Mes)?> ObtenerUltimoMesNominalAsync(
+        HisAlcance alcance, int? filtroMicrored, int? filtroIpress)
     {
-        var estIds = await ObtenerEstablecimientosAlcanceAsync(idRed, idMicrored, idIpress);
         var q = _context.HisNominalStaging.AsNoTracking();
-        if (TieneAlcanceRestrictivo(idRed, idMicrored, idIpress))
-        {
-            if (estIds.Count == 0) return null;
-            q = q.Where(n => estIds.Contains(n.IdEstablecimiento));
-        }
+        q = await HisNominalAlcanceHelper.FiltrarNominalAsync(_context, q, alcance, filtroMicrored, filtroIpress);
         var row = await q.OrderByDescending(n => n.Anio).ThenByDescending(n => n.Mes)
             .Select(n => new { n.Anio, n.Mes }).FirstOrDefaultAsync();
         return row == null ? null : (row.Anio, row.Mes);

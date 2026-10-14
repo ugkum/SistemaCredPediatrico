@@ -4,7 +4,17 @@
 
 @layer base {
   #admin-console-root {
+    min-height: 0;
     @apply font-sans text-[13px] leading-snug text-slate-700 antialiased;
+  }
+
+  .renovar-shell {
+    margin: -0.5rem;
+    min-height: calc(100vh - 2rem);
+  }
+
+  body.renovar-licencia-body {
+    background: #1a1d24;
   }
 }
 

@@ -48,6 +48,14 @@ export const gestionApi = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ activo })
       }),
+    restablecerClave: (id: string) =>
+      apiRequest<{
+        ok: boolean;
+        mensaje: string;
+        correoEnviado: boolean;
+        avisoCorreo?: string;
+        passwordTemporal?: string;
+      }>(`/api/gestion/usuarios/${id}/restablecer-clave`, { method: 'POST' }),
     hisRedes: (disa: string) => apiRequest<string[]>(`/api/gestion/usuarios/his/redes${buildQuery({ disa })}`),
     hisMicroredes: (disa: string, red: string) =>
       apiRequest<string[]>(`/api/gestion/usuarios/his/microredes${buildQuery({ disa, red })}`),
@@ -71,6 +79,10 @@ export const gestionApi = {
     microredesOpciones: (idRed?: number) =>
       apiRequest<{ id: number; nombre: string; idRed: number }[]>(
         `/api/gestion/organizacion/microredes-opciones${buildQuery({ idRed })}`
+      ),
+    ipressOpciones: (idMicrored?: number) =>
+      apiRequest<{ id: number; nombre: string; idMicrored: number }[]>(
+        `/api/gestion/organizacion/ipress-opciones${buildQuery({ idMicrored })}`
       ),
     eliminarRed: (id: number) =>
       apiRequest<{ ok: boolean }>(`/api/gestion/organizacion/redes/${id}/eliminar`, { method: 'POST' }),

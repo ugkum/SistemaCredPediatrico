@@ -17,6 +17,11 @@ public static class CoquitoVisitaCredCatalog
         "99401.03", "99402.09", "99411.01", "99411.02"
     ];
 
+    public static readonly string[] CodigosConsejeriaAlimentacion =
+    [
+        "99403.01"
+    ];
+
     public static bool EsMesConControlCred(int mes) =>
         MesesConControlCred99381.Contains(mes);
 
@@ -27,10 +32,13 @@ public static class CoquitoVisitaCredCatalog
     {
         if (string.IsNullOrWhiteSpace(codigo)) return false;
         var c = codigo.Trim();
-        return CodigosConsejeriaLm.Any(x =>
+        return CodigosConsejeriaLm.Concat(CodigosConsejeriaAlimentacion).Any(x =>
             c.Equals(x, StringComparison.OrdinalIgnoreCase) ||
             c.StartsWith(x + ".", StringComparison.OrdinalIgnoreCase));
     }
+
+    public static bool EsConsejeriaAlimentacion(string? codigo) =>
+        CoquitoSuplementacionCatalog.EsConsejeriaAlimentacion(codigo);
 
     /// <summary>Consejería COD esperada en la visita de suplementación del mes.</summary>
     public static string? ConsejeriaEsperadaMes(int mes) => mes switch
